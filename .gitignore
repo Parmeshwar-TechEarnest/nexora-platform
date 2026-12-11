@@ -6,3 +6,6 @@ frontend/dist/
 platform-certs/
 logs/
 *.log
+
+~$*
+*.tmp
