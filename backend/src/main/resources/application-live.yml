@@ -1,0 +1,30 @@
+# Live run: mvn spring-boot:run -Dspring-boot.run.profiles=live
+# Set PLATFORM_DB_USER, PLATFORM_DB_PASSWORD, and PLATFORM_OPERATOR_PASSWORD in the server environment.
+# PLATFORM_DB_PORT selects the port. The default is 5432.
+# PLATFORM_DB_NAME selects the database. The default is platform (use a spare name for a restore drill).
+# PLATFORM_SEED_REHEARSAL=true loads the demo company (abc/admin). Leave it unset for a clean customer start.
+# Open the site with HTTPS so the browser keeps the Secure session cookie.
+# PLATFORM_REQUEST_LOG selects the NDJSON request log file (default logs/platform-request.log under the API working directory).
+platform:
+  database: external
+  request-log:
+    file: ${PLATFORM_REQUEST_LOG:logs/platform-request.log}
+  seed:
+    rehearsal: ${PLATFORM_SEED_REHEARSAL:false}
+    operator-username: operator
+    operator-password: ${PLATFORM_OPERATOR_PASSWORD}
+    operator-display-name: Instance Operator
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:${PLATFORM_DB_PORT:5432}/${PLATFORM_DB_NAME:platform}
+    username: ${PLATFORM_DB_USER}
+    password: ${PLATFORM_DB_PASSWORD}
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax

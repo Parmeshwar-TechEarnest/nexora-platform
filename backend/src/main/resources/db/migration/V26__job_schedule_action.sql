@@ -1,0 +1,9 @@
+ALTER TABLE scheduled_job
+    ADD COLUMN schedule_kind VARCHAR(20) NOT NULL DEFAULT 'DAILY',
+    ADD COLUMN every_minutes INTEGER,
+    ADD COLUMN action_code VARCHAR(40) NOT NULL DEFAULT 'RECORD_RUN',
+    ADD COLUMN action_detail VARCHAR(80);
+
+ALTER TABLE scheduled_job_run
+    ADD COLUMN succeeded BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN detail VARCHAR(200);

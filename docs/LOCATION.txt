@@ -1,0 +1,10 @@
+This folder was moved out of the Teachearnest CRM git repository on purpose.
+It is NOT pushed to GitHub.
+
+CRM repo path (do not re-add): crm/docs/platform-strategy/
+Ignored via: crm/.gitignore
+
+Copies may also exist in Downloads:
+  Platform-Strategy-ServiceNow-Meeting-Pack.pdf
+  Platform-Strategy-ServiceNow-Meeting-Pack.docx
+  Platform-Strategy-ServiceNow-Meeting-Pack.zip

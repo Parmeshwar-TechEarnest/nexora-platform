@@ -1,0 +1,74 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider, useAuth } from "./auth";
+import { PortalPage } from "./pages/PortalPage";
+import { CatalogPage } from "./pages/CatalogPage";
+import { InboxPage } from "./pages/InboxPage";
+import { GroupsPage } from "./pages/GroupsPage";
+import { AdminHomePage } from "./pages/AdminHomePage";
+import { HomePage } from "./pages/HomePage";
+import { HrsdPage } from "./pages/HrsdPage";
+import { InstanceManagerPage } from "./pages/InstanceManagerPage";
+import { LoginPage } from "./pages/LoginPage";
+import { OperatorLoginPage } from "./pages/OperatorLoginPage";
+import { PasswordPage } from "./pages/PasswordPage";
+import { MfaPage } from "./pages/MfaPage";
+import { PeoplePage } from "./pages/PeoplePage";
+import { PropertiesPage } from "./pages/PropertiesPage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { SignOnPage } from "./pages/SignOnPage";
+import { JobsPage } from "./pages/JobsPage";
+import { IntegrationPage } from "./pages/IntegrationPage";
+import { ApiKeysPage } from "./pages/ApiKeysPage";
+import { StudioHomePage } from "./pages/StudioHomePage";
+import { TableBuilderPage } from "./pages/TableBuilderPage";
+import { TablePage } from "./pages/TablePage";
+import { TablesPage } from "./pages/TablesPage";
+
+function RootRedirect() {
+  const { status, user } = useAuth();
+  if (status === "checking") {
+    return <p className="page-status">Loading…</p>;
+  }
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  const staff = user.roles.includes("ADMIN") || user.roles.includes("HR_AGENT");
+  return <Navigate to={user.roles.includes("EMPLOYEE") && !staff ? "/portal" : "/home"} replace />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/operator/login" element={<OperatorLoginPage />} />
+          <Route path="/operator" element={<InstanceManagerPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/" element={<RootRedirect />} />
+          <Route path="/home" element={<HomePage />} />
+          <Route path="/admin" element={<AdminHomePage />} />
+          <Route path="/studio" element={<StudioHomePage />} />
+          <Route path="/portal" element={<PortalPage />} />
+          <Route path="/apps/hrsd" element={<HrsdPage />} />
+          <Route path="/catalog" element={<CatalogPage />} />
+          <Route path="/inbox" element={<InboxPage />} />
+          <Route path="/people" element={<PeoplePage />} />
+          <Route path="/password" element={<PasswordPage />} />
+          <Route path="/mfa" element={<MfaPage />} />
+          <Route path="/properties" element={<PropertiesPage />} />
+          <Route path="/sign-on" element={<SignOnPage />} />
+          <Route path="/jobs" element={<JobsPage />} />
+          <Route path="/integration" element={<IntegrationPage />} />
+          <Route path="/api-keys" element={<ApiKeysPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/groups" element={<GroupsPage />} />
+          <Route path="/tables" element={<TablesPage />} />
+          <Route path="/tables/new" element={<TableBuilderPage />} />
+          <Route path="/tables/:tableId" element={<TablePage mode="work" />} />
+          <Route path="/studio/tables/:tableId" element={<TablePage mode="studio" />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
