@@ -1,10 +1,14 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { PortalPage } from "./pages/PortalPage";
+import { PayrollPage } from "./pages/PayrollPage";
+import { HrisPage } from "./pages/HrisPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { InboxPage } from "./pages/InboxPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { AdminHomePage } from "./pages/AdminHomePage";
+import { PortalAdminPage } from "./pages/PortalAdminPage";
+import { JourneyDesignerPage } from "./pages/JourneyDesignerPage";
 import { HomePage } from "./pages/HomePage";
 import { HrsdPage } from "./pages/HrsdPage";
 import { InstanceManagerPage } from "./pages/InstanceManagerPage";
@@ -47,9 +51,14 @@ export default function App() {
           <Route path="/" element={<RootRedirect />} />
           <Route path="/home" element={<HomePage />} />
           <Route path="/admin" element={<AdminHomePage />} />
+          <Route path="/admin/portal" element={<PortalAdminPage />} />
+          <Route path="/admin/journeys" element={<JourneyDesignerPage />} />
           <Route path="/studio" element={<StudioHomePage />} />
           <Route path="/portal" element={<PortalPage />} />
           <Route path="/apps/hrsd" element={<HrsdPage />} />
+          <Route path="/apps/payroll" element={<PayrollPage />} />
+          <Route path="/apps/hris" element={<HrisPage />} />
+          <Route path="/journeys" element={<JourneyDesignerPage />} />
           <Route path="/catalog" element={<CatalogPage />} />
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/people" element={<PeoplePage />} />

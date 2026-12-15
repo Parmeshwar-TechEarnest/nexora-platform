@@ -4,6 +4,7 @@ import { deleteListFilter, fetchSavedFilters, renameListFilter, saveListFilter }
 import type { DataRecord, FieldDefinition, SavedFilter } from "../api";
 import { describe, filterRecords, needsValue, operatorsFor, sortRecords, toCsv } from "../listQuery";
 import type { CellText, Condition, Operator, SortState } from "../listQuery";
+import { ModuleListShell } from "./ModuleListShell";
 
 type Props = {
   tableId: string;
@@ -19,11 +20,27 @@ type Props = {
   onDelete: (ids: string[]) => Promise<void>;
   tools?: ReactNode;
   extra?: ReactNode;
+  onCustomizeList?: () => void;
 };
 
 const pageSizes = [10, 20, 50, 100];
 
-export function ListView({ tableId, title, fields, columns, records, cell, initialSort, canDelete, onNew, onOpen, onDelete, tools, extra }: Props) {
+export function ListView({
+  tableId,
+  title,
+  fields,
+  columns,
+  records,
+  cell,
+  initialSort,
+  canDelete,
+  onNew,
+  onOpen,
+  onDelete,
+  tools,
+  extra,
+  onCustomizeList,
+}: Props) {
   const filterable = useMemo(() => fields.filter((field) => field.type !== "JOURNAL"), [fields]);
   const [conditions, setConditions] = useState<Condition[]>([]);
   const [search, setSearch] = useState("");
@@ -234,193 +251,227 @@ export function ListView({ tableId, title, fields, columns, records, cell, initi
   const rangeStart = visible.length === 0 ? 0 : start + 1;
   const rangeEnd = Math.min(start + pageSize, visible.length);
 
-  return (
-    <section className="sn-list">
-      <div className="list-banner">
-        <div className="sn-list-title">
-          <h1>{title}</h1>
-          <span className="sn-count">{records.length}</span>
-        </div>
-        <div className="sn-list-tools">
-          <input
-            className="form-control form-control-sm sn-list-search"
-            placeholder="Search this list"
-            aria-label="Search this list"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <button className="btn btn-outline-secondary btn-sm" type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen((open) => !open)}>
-            Filter
-          </button>
-          <select
-            className="form-select form-select-sm sn-actions"
-            aria-label="Actions on selected rows"
-            value=""
-            onChange={(event) => void runAction(event.target.value)}
-          >
-            <option value="">Actions on selected rows…</option>
-            <option value="export">{selected.size > 0 ? "Export selected (CSV)" : "Export all rows (CSV)"}</option>
-            {canDelete ? <option value="delete" disabled={selected.size === 0}>Delete</option> : null}
-          </select>
-          {tools}
-          <button className="btn btn-accent btn-sm" type="button" onClick={onNew}>New</button>
-        </div>
-      </div>
-      {filterOpen ? (
-        <div className="sn-filter-panel">
-          <select className="form-select form-select-sm" aria-label="Filter field" value={draftField} onChange={(event) => chooseField(event.target.value)}>
-            {filterable.map((field) => <option key={field.name} value={field.name}>{field.label}</option>)}
-          </select>
-          <select className="form-select form-select-sm" aria-label="Filter operator" value={draftOperator} onChange={(event) => setDraftOperator(event.target.value as Operator)}>
-            {operators.map((operator) => <option key={operator} value={operator}>{operator}</option>)}
-          </select>
-          {needsValue(draftOperator) ? (
-            draft?.type === "CHOICE" ? (
-              <select className="form-select form-select-sm" aria-label="Filter value" value={draftValue} onChange={(event) => setDraftValue(event.target.value)}>
-                <option value="">Choose</option>
-                {draft.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
-              </select>
-            ) : draft?.type === "BOOLEAN" ? (
-              <select className="form-select form-select-sm" aria-label="Filter value" value={draftValue} onChange={(event) => setDraftValue(event.target.value)}>
-                <option value="">Choose</option>
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
-            ) : (
-              <input
-                className="form-control form-control-sm"
-                aria-label="Filter value"
-                type={draft?.type === "DATE" ? "date" : draft?.type === "NUMBER" ? "number" : "text"}
-                value={draftValue}
-                onChange={(event) => setDraftValue(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    addCondition();
-                  }
-                }}
-              />
-            )
-          ) : <span />}
-          <button className="btn btn-accent btn-sm" type="button" onClick={addCondition}>Run filter</button>
-          <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setConditions([])}>Clear all</button>
-          <input
-            className="form-control form-control-sm"
-            aria-label="Filter name"
-            placeholder="Filter name"
-            value={filterName}
-            onChange={(event) => setFilterName(event.target.value)}
-          />
-          <button className="btn btn-outline-secondary btn-sm" type="button" onClick={remember}>
-            {renamingId ? "Rename filter" : "Save filter"}
-          </button>
-          {renamingId ? (
-            <button
-              className="btn btn-outline-secondary btn-sm"
-              type="button"
-              onClick={() => {
-                setRenamingId(null);
-                setFilterName("");
+  const filterPanel = (
+    <div className="module-filter-stack">
+      <h3>Filter {title}</h3>
+      <div className="module-filter-row">
+        <select className="form-select form-select-sm" aria-label="Filter field" value={draftField} onChange={(event) => chooseField(event.target.value)}>
+          {filterable.map((field) => <option key={field.name} value={field.name}>{field.label}</option>)}
+        </select>
+        <select className="form-select form-select-sm" aria-label="Filter operator" value={draftOperator} onChange={(event) => setDraftOperator(event.target.value as Operator)}>
+          {operators.map((operator) => <option key={operator} value={operator}>{operator}</option>)}
+        </select>
+        {needsValue(draftOperator) ? (
+          draft?.type === "CHOICE" ? (
+            <select className="form-select form-select-sm" aria-label="Filter value" value={draftValue} onChange={(event) => setDraftValue(event.target.value)}>
+              <option value="">Choose</option>
+              {draft.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+            </select>
+          ) : draft?.type === "BOOLEAN" ? (
+            <select className="form-select form-select-sm" aria-label="Filter value" value={draftValue} onChange={(event) => setDraftValue(event.target.value)}>
+              <option value="">Choose</option>
+              <option value="true">true</option>
+              <option value="false">false</option>
+            </select>
+          ) : (
+            <input
+              className="form-control form-control-sm"
+              aria-label="Filter value"
+              type={draft?.type === "DATE" ? "date" : draft?.type === "NUMBER" ? "number" : "text"}
+              value={draftValue}
+              onChange={(event) => setDraftValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  addCondition();
+                }
               }}
-            >
-              Cancel rename
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+            />
+          )
+        ) : <span />}
+      </div>
+      <div className="module-filter-actions">
+        <button className="btn btn-accent btn-sm" type="button" onClick={addCondition}>Run</button>
+        <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setConditions([])}>Clear all</button>
+      </div>
+      <div className="module-filter-save">
+        <input
+          className="form-control form-control-sm"
+          aria-label="Filter name"
+          placeholder="Filter name"
+          value={filterName}
+          onChange={(event) => setFilterName(event.target.value)}
+        />
+        <button className="btn btn-outline-secondary btn-sm" type="button" onClick={remember}>
+          {renamingId ? "Rename" : "Save filter"}
+        </button>
+        {renamingId ? (
+          <button
+            className="btn btn-outline-secondary btn-sm"
+            type="button"
+            onClick={() => {
+              setRenamingId(null);
+              setFilterName("");
+            }}
+          >
+            Cancel
+          </button>
+        ) : null}
+      </div>
       {saved.length > 0 ? (
-        <div className="sn-breadcrumb" aria-label="Saved filters">
+        <div className="module-saved-filters">
+          <h4>Saved filters</h4>
           {saved.map((filter) => (
-            <span className="sn-crumb-group" key={filter.id}>
-              <button className="sn-crumb" type="button" onClick={() => applySaved(filter)}>{filter.name}</button>
-              <button className="sn-crumb" type="button" onClick={() => beginRename(filter)}>Rename</button>
-              <button className="sn-crumb" type="button" aria-label={`Remove ${filter.name}`} onClick={() => removeSaved(filter)}>Remove</button>
-            </span>
+            <div className="module-saved-filter" key={filter.id}>
+              <button type="button" className="btn btn-link btn-sm p-0" onClick={() => applySaved(filter)}>{filter.name}</button>
+              <button type="button" className="btn btn-link btn-sm p-0" onClick={() => beginRename(filter)}>Rename</button>
+              <button type="button" className="btn btn-link btn-sm p-0" onClick={() => removeSaved(filter)}>Remove</button>
+            </div>
           ))}
         </div>
       ) : null}
-      <div className="sn-breadcrumb" aria-label="Active filters">
-        <button className="sn-crumb" type="button" onClick={() => setConditions([])}>All</button>
-        {conditions.map((condition) => (
-          <span className="sn-crumb-group" key={condition.id}>
-            <span className="sn-crumb-sep">&gt;</span>
-            <span className="sn-crumb sn-crumb-filter">
-              {describe(condition, fields)}
-              <button type="button" aria-label={`Remove ${describe(condition, fields)}`} onClick={() => setConditions((existing) => existing.filter((item) => item.id !== condition.id))}>×</button>
-            </span>
+    </div>
+  );
+
+  return (
+    <div className="module-list-page">
+      <ModuleListShell
+        title={title}
+        subtitle={`${records.length} total · ${visible.length} matching`}
+        activeFilterCount={conditions.length}
+        filterOpen={filterOpen}
+        filterPanel={filterPanel}
+        toolbarLeft={(
+          <>
+            <input
+              className="form-control form-control-sm module-toolbar-search"
+              placeholder={`Search ${title.toLowerCase()}…`}
+              aria-label={`Search ${title}`}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <button
+              className={`btn btn-outline-secondary btn-sm ${filterOpen || conditions.length > 0 ? "is-filter-active" : ""}`}
+              type="button"
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen((open) => !open)}
+            >
+              Filter{conditions.length > 0 ? ` (${conditions.length})` : ""}
+            </button>
+            <select
+              className="form-select form-select-sm module-toolbar-actions"
+              aria-label="Actions on selected rows"
+              value=""
+              onChange={(event) => void runAction(event.target.value)}
+            >
+              <option value="">Actions…</option>
+              <option value="export">{selected.size > 0 ? "Export selected" : "Export all"}</option>
+              {canDelete ? <option value="delete" disabled={selected.size === 0}>Delete selected</option> : null}
+            </select>
+            {tools}
+            {onCustomizeList ? (
+              <button className="btn btn-outline-secondary btn-sm" type="button" onClick={onCustomizeList}>
+                Customize list
+              </button>
+            ) : null}
+          </>
+        )}
+        toolbarRight={(
+          <button className="btn btn-accent btn-sm module-list-primary-action" type="button" onClick={onNew}>
+            + New
+          </button>
+        )}
+        footerLeft={(
+          <span>
+            {rangeStart}–{rangeEnd} of {visible.length}
+            {selected.size > 0 ? ` · ${selected.size} selected` : ""}
           </span>
-        ))}
-        {selected.size > 0 ? <span className="sn-selected">{selected.size} selected</span> : null}
-      </div>
-      {message ? <div className="alert alert-warning sn-list-message">{message}</div> : null}
-      {extra}
-      {records.length === 0 ? (
-        <section className="empty-panel">
-          <h2 className="h5">No records</h2>
-          <p className="mb-0 text-secondary">Use New to save the first record.</p>
-        </section>
-      ) : (
-        <div className="record-table sn-list-table">
-          <table className="table mb-0">
-            <thead>
-              <tr>
-                <th className="sn-check"><input type="checkbox" aria-label="Select all rows on this page" checked={allOnPage} onChange={togglePage} /></th>
-                {columns.map((field) => (
-                  <th key={field.name} aria-sort={sort.field === field.name ? (sort.direction === "ASC" ? "ascending" : "descending") : "none"}>
-                    <button className="sn-sort" type="button" disabled={field.type === "JOURNAL"} onClick={() => toggleSort(field)}>
-                      {field.label}
-                      {sort.field === field.name ? <span className="sn-sort-mark">{sort.direction === "ASC" ? "▲" : "▼"}</span> : null}
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
-                <tr><td colSpan={columns.length + 1} className="text-secondary sn-none">No records match the filter</td></tr>
-              ) : null}
-              {rows.map((record) => (
-                <tr key={record.id} className={selected.has(record.id) ? "is-selected" : undefined}>
-                  <td className="sn-check"><input type="checkbox" aria-label="Select row" checked={selected.has(record.id)} onChange={() => toggleRow(record.id)} /></td>
-                  {columns.map((field, index) => (
-                    <td key={field.name}>
-                      {index === 0 ? (
-                        <a
-                          className="sn-row-link"
-                          href={`#${record.id}`}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            onOpen(record);
-                          }}
-                        >
-                          {cell(field, record) || "(empty)"}
-                        </a>
-                      ) : cell(field, record)}
-                    </td>
+        )}
+        footerRight={(
+          <>
+            <div className="module-pager-buttons">
+              <button type="button" aria-label="First page" disabled={current === 0} onClick={() => setPage(0)}>«</button>
+              <button type="button" aria-label="Previous page" disabled={current === 0} onClick={() => setPage(current - 1)}>‹</button>
+              <span>Page {current + 1} / {pages}</span>
+              <button type="button" aria-label="Next page" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>›</button>
+              <button type="button" aria-label="Last page" disabled={current >= pages - 1} onClick={() => setPage(pages - 1)}>»</button>
+            </div>
+            <label className="module-page-size">
+              Rows
+              <select className="form-select form-select-sm" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+                {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+          </>
+        )}
+      >
+        {conditions.length > 0 ? (
+          <div className="module-filter-breadcrumb" aria-label="Active filters">
+            <button className="sn-crumb" type="button" onClick={() => setConditions([])}>All</button>
+            {conditions.map((condition) => (
+              <span className="sn-crumb-group" key={condition.id}>
+                <span className="sn-crumb-sep">&gt;</span>
+                <span className="sn-crumb sn-crumb-filter">
+                  {describe(condition, fields)}
+                  <button type="button" aria-label={`Remove ${describe(condition, fields)}`} onClick={() => setConditions((existing) => existing.filter((item) => item.id !== condition.id))}>×</button>
+                </span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {message ? <div className="alert alert-warning sn-list-message">{message}</div> : null}
+        {extra}
+        {records.length === 0 ? (
+          <div className="module-empty">
+            <h2>No records yet</h2>
+            <p>Use <strong>New</strong> to create the first {title.toLowerCase()}.</p>
+            <button className="btn btn-accent btn-sm" type="button" onClick={onNew}>+ New</button>
+          </div>
+        ) : (
+          <div className="module-list-table-wrap">
+            <table className="module-list-table">
+              <thead>
+                <tr>
+                  <th className="sn-check"><input type="checkbox" aria-label="Select all rows on this page" checked={allOnPage} onChange={togglePage} /></th>
+                  {columns.map((field) => (
+                    <th key={field.name} aria-sort={sort.field === field.name ? (sort.direction === "ASC" ? "ascending" : "descending") : "none"}>
+                      <button className="sn-sort" type="button" disabled={field.type === "JOURNAL"} onClick={() => toggleSort(field)}>
+                        {field.label}
+                        {sort.field === field.name ? <span className="sn-sort-mark">{sort.direction === "ASC" ? "▲" : "▼"}</span> : null}
+                      </button>
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {records.length > 0 ? (
-        <div className="sn-pager">
-          <span>{rangeStart} to {rangeEnd} of {visible.length}</span>
-          <div className="sn-pager-buttons">
-            <button type="button" aria-label="First page" disabled={current === 0} onClick={() => setPage(0)}>«</button>
-            <button type="button" aria-label="Previous page" disabled={current === 0} onClick={() => setPage(current - 1)}>‹</button>
-            <span>Page {current + 1} of {pages}</span>
-            <button type="button" aria-label="Next page" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>›</button>
-            <button type="button" aria-label="Last page" disabled={current >= pages - 1} onClick={() => setPage(pages - 1)}>»</button>
+              </thead>
+              <tbody>
+                {rows.length === 0 ? (
+                  <tr><td colSpan={columns.length + 1} className="text-secondary sn-none">No records match the filter</td></tr>
+                ) : null}
+                {rows.map((record) => (
+                  <tr key={record.id} className={selected.has(record.id) ? "is-selected" : undefined}>
+                    <td className="sn-check"><input type="checkbox" aria-label="Select row" checked={selected.has(record.id)} onChange={() => toggleRow(record.id)} /></td>
+                    {columns.map((field, index) => (
+                      <td key={field.name}>
+                        {index === 0 ? (
+                          <a
+                            className="record-name"
+                            href={`#${record.id}`}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              onOpen(record);
+                            }}
+                          >
+                            {cell(field, record) || "(empty)"}
+                          </a>
+                        ) : cell(field, record)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <label className="sn-page-size">
-            Rows per page
-            <select className="form-select form-select-sm" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
-              {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
-        </div>
-      ) : null}
-    </section>
+        )}
+      </ModuleListShell>
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import org.springframework.web.server.ResponseStatusException;
 public enum ProductApplication {
 	HRSD("HR Service Delivery", "Employee requests, HR cases, and onboarding.", true),
 	HRIS("HRIS connectors", "Sync people and jobs from an external HRIS into the instance.", true),
+	PAYR("Payroll engine", "Pay periods plus earning and deduction definitions for pay runs.", true),
 	ECENT("Employee Center", "Configurable Employee Center pages and sections for the employee portal.", true),
 	ITSM("IT Service Management", "Employees report incidents. The service desk groups them into a problem, asks one person to approve a change, and publishes an article employees can read.", false),
 	CMDB("CMDB", "The service desk records a piece of equipment and links one item to another.", false),

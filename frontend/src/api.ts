@@ -432,6 +432,31 @@ export function createUiPolicy(tableId: string, body: {
   return request(`/api/tables/${tableId}/ui-policies`, { method: "POST", body: JSON.stringify(body) });
 }
 
+export type ClientScriptWhen = "ON_LOAD" | "ON_CHANGE" | "ON_SUBMIT";
+
+export type ClientScript = {
+  id: string;
+  name: string;
+  whenType: ClientScriptWhen;
+  fieldName: string | null;
+  script: string;
+  active: boolean;
+};
+
+export function fetchClientScripts(tableId: string): Promise<ClientScript[]> {
+  return request(`/api/tables/${tableId}/client-scripts`);
+}
+
+export function createClientScript(tableId: string, body: {
+  name: string;
+  whenType: ClientScriptWhen;
+  fieldName?: string;
+  script: string;
+  active?: boolean;
+}): Promise<ClientScript> {
+  return request(`/api/tables/${tableId}/client-scripts`, { method: "POST", body: JSON.stringify(body) });
+}
+
 export function fetchForm(tableId: string): Promise<FormLayout> {
   return request(`/api/tables/${tableId}/form`);
 }
@@ -458,6 +483,65 @@ export function saveRelatedLists(tableId: string, lists: Array<{ label: string; 
 
 export function fetchRelatedRecords(tableId: string, recordId: string): Promise<RelatedRecords[]> {
   return request(`/api/tables/${tableId}/records/${recordId}/related`);
+}
+
+export type EsignSendResult = {
+  letterId: string;
+  issueStatus: string;
+  provider: string;
+  envelopeId: string;
+  outbound?: Record<string, unknown>;
+};
+
+export type EsignConfig = {
+  provider: string;
+  docusignAccountId: string;
+  docusignBaseUrl: string;
+  docusignIntegrationKeyMasked: string;
+  docusignReady: boolean;
+};
+
+export function fetchEsignConfig(): Promise<EsignConfig> {
+  return request("/api/esign/config");
+}
+
+export function saveEsignConfig(body: {
+  provider: string;
+  docusignAccountId?: string;
+  docusignBaseUrl?: string;
+  docusignIntegrationKey?: string;
+}): Promise<EsignConfig> {
+  return request("/api/esign/config", { method: "PUT", body: JSON.stringify(body) });
+}
+
+export type PayrollGenerateResult = {
+  periodId: string;
+  created: number;
+  skipped: number;
+  payslipIds: string[];
+};
+
+export function generatePayslips(periodId: string): Promise<PayrollGenerateResult> {
+  return request(`/api/payroll/periods/${periodId}/generate`, { method: "POST", body: "{}" });
+}
+
+export async function exportPeriodPayslipsCsv(periodId: string): Promise<{ blob: Blob; fileName: string }> {
+  const response = await fetch(`/api/payroll/periods/${periodId}/export.csv`, { credentials: "include" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Unable to export payslips"));
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename=\"([^\"]+)\"/.exec(disposition);
+  const fileName = match?.[1] || `payslips-${periodId}.csv`;
+  return { blob: await response.blob(), fileName };
+}
+
+export function sendLetterForSignature(letterId: string): Promise<EsignSendResult> {
+  return request(`/api/esign/letters/${letterId}/send`, { method: "POST", body: "{}" });
+}
+
+export function completeEsignCallback(body: { envelopeId: string; status?: string }): Promise<EsignSendResult> {
+  return request("/api/esign/callback", { method: "POST", body: JSON.stringify(body) });
 }
 
 export function generateDocument(tableId: string, recordId: string, templateId: string): Promise<DataRecord> {
@@ -603,6 +687,126 @@ export function fetchPortalLayout(): Promise<PortalLayout> {
   return request("/api/portal/layout");
 }
 
+export type JourneyAssignment = {
+  field: string;
+  value: string;
+};
+
+export type JourneyStep = {
+  index: number;
+  action: string;
+  label: string;
+  detail: string;
+  approverField?: string;
+  taskTable?: string;
+  shortDescription?: string;
+  assignmentGroup?: string;
+  notification?: string;
+  recipientField?: string;
+  matchField?: string;
+  matchFrom?: string;
+  whenField?: string;
+  whenValue?: string;
+  createIfMissing?: boolean | null;
+  updateExisting?: boolean | null;
+  assignments?: JourneyAssignment[];
+};
+
+export type JourneyStepWrite = {
+  action: string;
+  approverField?: string;
+  taskTable?: string;
+  shortDescription?: string;
+  assignmentGroup?: string;
+  notification?: string;
+  recipientField?: string;
+  matchField?: string;
+  matchFrom?: string;
+  whenField?: string;
+  whenValue?: string;
+  createIfMissing?: boolean | null;
+  updateExisting?: boolean | null;
+  assignments?: JourneyAssignment[];
+};
+
+export type JourneyGraph = {
+  id: string;
+  name: string;
+  detail: string;
+  table: string;
+  when: string;
+  conditionField: string;
+  conditionValue: string;
+  applicationCode: string;
+  steps: JourneyStep[];
+};
+
+export function fetchJourneys(): Promise<JourneyGraph[]> {
+  return request("/api/journeys");
+}
+
+export function saveJourneySteps(journeyId: string, steps: JourneyStepWrite[]): Promise<JourneyGraph> {
+  return request(`/api/journeys/${journeyId}/steps`, {
+    method: "PUT",
+    body: JSON.stringify({ steps }),
+  });
+}
+
+export type JourneyExportResult = {
+  journeyId: string;
+  journeyName: string;
+  stepCount: number;
+  updateSetId: string;
+  updateSetName: string;
+  changes: Array<{ kind: string; target: string }>;
+};
+
+export function exportJourney(
+  journeyId: string,
+  body?: { updateSetId?: string; name?: string },
+): Promise<JourneyExportResult> {
+  return request(`/api/journeys/${journeyId}/export`, {
+    method: "POST",
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
+export type JourneyRunSummary = {
+  id: string;
+  recordId: string;
+  recordLabel: string;
+  status: string;
+  nextStep: number;
+  startedAt: string;
+};
+
+export type JourneyRunStepState = {
+  index: number;
+  action: string;
+  label: string;
+  state: "DONE" | "WAITING" | "ACTIVE" | "PENDING" | string;
+};
+
+export type JourneyRunOverlay = {
+  id: string;
+  journeyId: string;
+  journeyName: string;
+  recordId: string;
+  recordLabel: string;
+  status: string;
+  nextStep: number;
+  startedAt: string;
+  steps: JourneyRunStepState[];
+};
+
+export function fetchJourneyRuns(journeyId: string): Promise<JourneyRunSummary[]> {
+  return request(`/api/journeys/${journeyId}/runs`);
+}
+
+export function fetchJourneyRunOverlay(runId: string): Promise<JourneyRunOverlay> {
+  return request(`/api/journeys/runs/${runId}`);
+}
+
 export function fetchCatalogs(): Promise<ServiceCatalog[]> {
   return request("/api/catalogs");
 }
@@ -672,7 +876,7 @@ export type ScheduledJob = {
   hour: number;
   minute: number;
   everyMinutes: number | null;
-  action: "RECORD_RUN" | "WRITE_PROPERTY";
+  action: "RECORD_RUN" | "WRITE_PROPERTY" | "HRIS_PULL";
   actionDetail: string | null;
   lastRanAt: string | null;
   lastSucceeded: boolean | null;
@@ -690,10 +894,62 @@ export function createJob(body: {
   hour?: number;
   minute?: number;
   everyMinutes?: number;
-  action: "RECORD_RUN" | "WRITE_PROPERTY";
+  action: "RECORD_RUN" | "WRITE_PROPERTY" | "HRIS_PULL";
   actionDetail?: string;
 }): Promise<ScheduledJob> {
   return request("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+}
+
+export type HrisPullResult = {
+  syncRunId: string;
+  status: string;
+  created: number;
+  updated: number;
+  conflicts: number;
+  detail: string;
+};
+
+export function pullHrisConnector(connectorId: string): Promise<HrisPullResult> {
+  return request(`/api/hris/connectors/${connectorId}/pull`, { method: "POST", body: "{}" });
+}
+
+export type HrisAdapterInfo = {
+  code: string;
+  authFields: string[];
+  samplePayload: Record<string, unknown>;
+};
+
+export function fetchHrisAdapters(): Promise<HrisAdapterInfo[]> {
+  return request("/api/hris/adapters");
+}
+
+export type HrisConflict = {
+  id: string;
+  connectorId: string | null;
+  externalId: string;
+  field: string;
+  incomingValue: string;
+  currentValue: string;
+  status: string;
+  shortDescription: string;
+};
+
+export type HrisResolveResult = {
+  conflictId: string;
+  decision: string;
+  status: string;
+  detail: string;
+};
+
+export function fetchOpenHrisConflicts(): Promise<HrisConflict[]> {
+  return request("/api/hris/conflicts");
+}
+
+export function resolveHrisConflict(conflictId: string, decision: "KEEP_LOCAL" | "TAKE_INBOUND"): Promise<HrisResolveResult> {
+  return request(`/api/hris/conflicts/${conflictId}/resolve`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
 }
 
 export function runJobNow(jobId: string): Promise<ScheduledJob> {

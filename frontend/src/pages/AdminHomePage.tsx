@@ -78,6 +78,8 @@ export function AdminHomePage() {
           <Link className="btn btn-outline-secondary btn-sm" to="/integration">Outbound integration</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/api-keys">API keys</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/reports">Reports</Link>
+          <Link className="btn btn-outline-secondary btn-sm" to="/admin/portal">Portal designer</Link>
+          <Link className="btn btn-outline-secondary btn-sm" to="/admin/journeys">Journey designer</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/studio">Open Studio</Link>
         </div>
       </section>

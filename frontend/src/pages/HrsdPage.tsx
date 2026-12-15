@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { fetchAssignees, fetchCatalogs, fetchClocks, fetchGroups, fetchRecords, fetchTables, generateDocument, openLetterPrint, saveRecord } from "../api";
+import { completeEsignCallback, fetchAssignees, fetchCatalogs, fetchClocks, fetchGroups, fetchRecords, fetchTables, generateDocument, openLetterPrint, saveRecord, sendLetterForSignature } from "../api";
 import type { Assignee, CatalogItemSummary } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
@@ -67,6 +67,8 @@ type LetterRow = {
   subject: string;
   body: string;
   issueStatus: string;
+  provider: string;
+  envelopeId: string;
 };
 
 type TemplateOption = {
@@ -223,6 +225,8 @@ export function HrsdPage() {
             subject: row.values.subject ?? row.values.short_description ?? "",
             body: row.values.body ?? "",
             issueStatus: row.values.issue_status ?? "",
+            provider: row.values.provider ?? "",
+            envelopeId: row.values.envelope_id ?? "",
           })));
         }
         if (historyTable && mine) {
@@ -517,6 +521,7 @@ export function HrsdPage() {
                 >
                   Services
                 </button>
+                <Link className="btn btn-outline-secondary btn-sm" to="/journeys">Journeys</Link>
               </div>
             ) : null}
           </div>
@@ -635,20 +640,100 @@ export function HrsdPage() {
                           <Link to={`/tables/${documentTableId}?open=${letter.id}`}>
                             <span className="hr-case-number">{letter.number}</span>
                             <strong>{letter.subject}</strong>
-                            {letter.issueStatus ? <span className="hr-case-for">{letter.issueStatus}</span> : null}
                           </Link>
+                          <div className="d-flex flex-wrap gap-2 align-items-center mt-1">
+                            {letter.issueStatus ? (
+                              <span className={`status-pill ${letter.issueStatus === "Signed" ? "hr-state-open" : ""}`}>
+                                {letter.issueStatus}
+                              </span>
+                            ) : null}
+                            {letter.provider ? <span className="text-secondary small">{letter.provider}</span> : null}
+                          </div>
                           {letter.body ? <p className="text-secondary mb-0">{letter.body}</p> : null}
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-secondary mt-2"
-                            onClick={() => {
-                              openLetterPrint(documentTableId, letter.id).catch((caught: unknown) => {
-                                setError(caught instanceof Error ? caught.message : "Unable to print the letter");
-                              });
-                            }}
-                          >
-                            Print / PDF
-                          </button>
+                          <div className="d-flex flex-wrap gap-2 mt-2">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary"
+                              onClick={() => {
+                                openLetterPrint(documentTableId, letter.id).catch((caught: unknown) => {
+                                  setError(caught instanceof Error ? caught.message : "Unable to print the letter");
+                                });
+                              }}
+                            >
+                              Print / PDF
+                            </button>
+                            {staff && (letter.issueStatus === "Issued" || letter.issueStatus === "Sent for signature") ? (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-accent"
+                                disabled={submitting}
+                                onClick={() => {
+                                  setSubmitting(true);
+                                  setError(null);
+                                  sendLetterForSignature(letter.id)
+                                    .then((result) => {
+                                      setLetters((current) => current.map((row) => (
+                                        row.id === letter.id
+                                          ? {
+                                            ...row,
+                                            issueStatus: result.issueStatus,
+                                            provider: result.provider,
+                                            envelopeId: result.envelopeId,
+                                          }
+                                          : row
+                                      )));
+                                      const path = result.outbound && typeof result.outbound.path === "string"
+                                        ? ` → ${result.outbound.path}`
+                                        : "";
+                                      setNotice(`Sent for signature (${result.provider})${path}`);
+                                    })
+                                    .catch((caught: unknown) => {
+                                      setError(caught instanceof Error ? caught.message : "Unable to send for signature");
+                                    })
+                                    .finally(() => setSubmitting(false));
+                                }}
+                              >
+                                {letter.issueStatus === "Sent for signature" ? "Resend e-sign" : "Send for e-sign"}
+                              </button>
+                            ) : null}
+                            {staff && letter.issueStatus === "Sent for signature" && letter.envelopeId ? (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                disabled={submitting}
+                                onClick={() => {
+                                  setSubmitting(true);
+                                  setError(null);
+                                  completeEsignCallback({ envelopeId: letter.envelopeId, status: "Signed" })
+                                    .then((result) => {
+                                      setLetters((current) => current.map((row) => (
+                                        row.id === letter.id
+                                          ? {
+                                            ...row,
+                                            issueStatus: result.issueStatus,
+                                            provider: result.provider || row.provider,
+                                            envelopeId: result.envelopeId,
+                                          }
+                                          : row
+                                      )));
+                                      setNotice("Letter marked Signed (stub callback)");
+                                    })
+                                    .catch((caught: unknown) => {
+                                      setError(caught instanceof Error ? caught.message : "Unable to complete signature");
+                                    })
+                                    .finally(() => setSubmitting(false));
+                                }}
+                              >
+                                Mark signed (stub)
+                              </button>
+                            ) : null}
+                            {!staff && letter.issueStatus === "Signed" ? (
+                              <span className="text-secondary small">Signed — you can print a copy</span>
+                            ) : null}
+                            {!staff && letter.issueStatus === "Sent for signature" ? (
+                              <span className="text-secondary small">Awaiting your signature</span>
+                            ) : null}
+                          </div>
                         </li>
                       ))}
                     </ul>

@@ -14,19 +14,50 @@ public final class EmployeeCenterDelivery {
 	}
 
 	public static PublishPackageRequest first() {
-		return pack("Configurable Employee Center pages and sections.");
+		return pack("Configurable Employee Center pages and sections.", sectionKindsV1());
 	}
 
 	public static PublishPackageRequest second() {
-		return pack("Portal pages use Published instead of reserved Active.");
+		return pack("Portal pages use Published instead of reserved Active.", sectionKindsV1());
 	}
 
-	private static PublishPackageRequest pack(String description) {
+	public static PublishPackageRequest third() {
+		return pack(
+				"Aside chrome section kinds for requests, approvals, and notifications.",
+				sectionKindsV2()
+		);
+	}
+
+	public static PublishPackageRequest fourth() {
+		return pack(
+				"Audience role and group on portal pages and sections.",
+				sectionKindsV2()
+		);
+	}
+
+	private static List<String> sectionKindsV1() {
+		return List.of("Topics", "Catalog", "Knowledge", "My HR", "Announcement");
+	}
+
+	private static List<String> sectionKindsV2() {
+		return List.of(
+				"Topics",
+				"Catalog",
+				"Knowledge",
+				"My HR",
+				"Announcement",
+				"Requests",
+				"Approvals",
+				"Notifications"
+		);
+	}
+
+	private static PublishPackageRequest pack(String description, List<String> sectionKinds) {
 		return new PublishPackageRequest(
 				"ECENT",
 				"Employee Center",
 				description,
-				List.of(page(), section()),
+				List.of(page(), section(sectionKinds)),
 				List.of(),
 				List.of(),
 				List.of(),
@@ -48,13 +79,19 @@ public final class EmployeeCenterDelivery {
 						text("Slug", true),
 						text("Nav label", true),
 						choice("Published", false, List.of("Yes", "No")),
-						number("Sort order", false)
+						number("Sort order", false),
+						text("Audience role", false),
+						text("Audience group", false)
 				),
 				List.of(new PublishPackageRequest.SectionSpec(
 						"Page",
-						List.of("Title", "Slug", "Nav label", "Published", "Sort order")
+						List.of("Title", "Slug", "Nav label", "Published", "Sort order", "Audience role", "Audience group")
 				)),
-				new PublishPackageRequest.ListSpec(List.of("Title", "Slug", "Nav label", "Published", "Sort order"), "Sort order", "ASC"),
+				new PublishPackageRequest.ListSpec(
+						List.of("Title", "Slug", "Nav label", "Published", "Sort order", "Audience role", "Audience group"),
+						"Sort order",
+						"ASC"
+				),
 				List.of(
 						allow(AccessOperation.READ, "EMPLOYEE"),
 						allow(AccessOperation.CREATE, "ADMIN"),
@@ -65,7 +102,7 @@ public final class EmployeeCenterDelivery {
 		);
 	}
 
-	private static PublishPackageRequest.TableSpec section() {
+	private static PublishPackageRequest.TableSpec section(List<String> kinds) {
 		return new PublishPackageRequest.TableSpec(
 				"Portal section",
 				false,
@@ -73,17 +110,23 @@ public final class EmployeeCenterDelivery {
 				"Portal",
 				List.of(
 						reference("Page", "Portal page"),
-						choice("Kind", true, List.of("Topics", "Catalog", "Knowledge", "My HR", "Announcement")),
+						choice("Kind", true, kinds),
 						text("Title", false),
 						text("Body", false),
 						choice("Published", false, List.of("Yes", "No")),
-						number("Sort order", false)
+						number("Sort order", false),
+						text("Audience role", false),
+						text("Audience group", false)
 				),
 				List.of(new PublishPackageRequest.SectionSpec(
 						"Section",
-						List.of("Page", "Kind", "Title", "Body", "Published", "Sort order")
+						List.of("Page", "Kind", "Title", "Body", "Published", "Sort order", "Audience role", "Audience group")
 				)),
-				new PublishPackageRequest.ListSpec(List.of("Kind", "Title", "Published", "Sort order", "Page"), "Sort order", "ASC"),
+				new PublishPackageRequest.ListSpec(
+						List.of("Kind", "Title", "Published", "Sort order", "Page", "Audience role", "Audience group"),
+						"Sort order",
+						"ASC"
+				),
 				List.of(
 						allow(AccessOperation.READ, "EMPLOYEE"),
 						allow(AccessOperation.CREATE, "ADMIN"),

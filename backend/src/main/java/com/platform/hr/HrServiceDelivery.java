@@ -132,7 +132,15 @@ public final class HrServiceDelivery {
 
 	public static PublishPackageRequest twelfth() {
 		return journeyPack(
-				"Transfer, leave, and offboarding journeys; catalog lifecycle entry; letter pack with approval."
+				"Transfer, leave, and offboarding journeys; catalog lifecycle entry; letter pack with approval.",
+				letterIssued()
+		);
+	}
+
+	public static PublishPackageRequest thirteenth() {
+		return journeyPack(
+				"E-sign statuses and envelope fields on generated letters.",
+				letterEsign()
 		);
 	}
 
@@ -184,7 +192,7 @@ public final class HrServiceDelivery {
 		);
 	}
 
-	private static PublishPackageRequest journeyPack(String description) {
+	private static PublishPackageRequest journeyPack(String description, PublishPackageRequest.TableSpec letterTable) {
 		List<PublishPackageRequest.BusinessRuleSpec> rules = new java.util.ArrayList<>(List.of(
 				confidential(),
 				defaultCenter(),
@@ -208,7 +216,7 @@ public final class HrServiceDelivery {
 						history(),
 						documentTemplate(),
 						hrCasePlaybook(List.of(letters())),
-						letterIssued(),
+						letterTable,
 						knowledge()
 				),
 				List.of(),
@@ -539,11 +547,7 @@ public final class HrServiceDelivery {
 	}
 
 	private static PublishPackageRequest.TableSpec letterIssued() {
-		return new PublishPackageRequest.TableSpec(
-				"Generated document",
-				true,
-				"DOC",
-				"HR General",
+		return letterTable(
 				List.of(
 						reference("Template", "Document template"),
 						text("Subject", true),
@@ -552,32 +556,80 @@ public final class HrServiceDelivery {
 						choice("Issue status", false, List.of("Draft", "Pending approval", "Issued")),
 						new PublishPackageRequest.FieldSpec("Approver", FieldType.REFERENCE, false, null, null, "Person")
 				),
-				List.of(new PublishPackageRequest.SectionSpec(
-						"Letter",
-						List.of(
-								"Number",
-								"Short description",
-								"Issue status",
-								"Subject",
-								"Body",
-								"Template",
-								"HR case",
-								"Approver",
-								"Opened for",
-								"Opened by"
-						)
-				)),
-				new PublishPackageRequest.ListSpec(List.of("Number", "Subject", "Issue status", "Opened for"), "Number", "DESC"),
 				List.of(
-						allow(AccessOperation.READ, "EMPLOYEE"),
-						row(AccessOperation.READ, "EMPLOYEE", RowCondition.OPENED_FOR_ME),
-						denyField(AccessOperation.READ, "EMPLOYEE", "Template"),
-						denyField(AccessOperation.WRITE, "EMPLOYEE", "Issue status"),
-						denyField(AccessOperation.WRITE, "EMPLOYEE", "Approver"),
-						allow(AccessOperation.CREATE, "HR_AGENT"),
-						allow(AccessOperation.READ, "HR_AGENT"),
-						allow(AccessOperation.WRITE, "HR_AGENT")
+						"Number",
+						"Short description",
+						"Issue status",
+						"Subject",
+						"Body",
+						"Template",
+						"HR case",
+						"Approver",
+						"Opened for",
+						"Opened by"
 				),
+				false
+		);
+	}
+
+	private static PublishPackageRequest.TableSpec letterEsign() {
+		return letterTable(
+				List.of(
+						reference("Template", "Document template"),
+						text("Subject", true),
+						text("Body", true),
+						reference("HR case", "HR case"),
+						choice("Issue status", false, List.of("Draft", "Pending approval", "Issued", "Sent for signature", "Signed")),
+						new PublishPackageRequest.FieldSpec("Approver", FieldType.REFERENCE, false, null, null, "Person"),
+						text("Provider", false),
+						text("Envelope id", false)
+				),
+				List.of(
+						"Number",
+						"Short description",
+						"Issue status",
+						"Provider",
+						"Envelope id",
+						"Subject",
+						"Body",
+						"Template",
+						"HR case",
+						"Approver",
+						"Opened for",
+						"Opened by"
+				),
+				true
+		);
+	}
+
+	private static PublishPackageRequest.TableSpec letterTable(
+			List<PublishPackageRequest.FieldSpec> fields,
+			List<String> formFields,
+			boolean withEsign
+	) {
+		List<PublishPackageRequest.RuleSpec> access = new java.util.ArrayList<>(List.of(
+				allow(AccessOperation.READ, "EMPLOYEE"),
+				row(AccessOperation.READ, "EMPLOYEE", RowCondition.OPENED_FOR_ME),
+				denyField(AccessOperation.READ, "EMPLOYEE", "Template"),
+				denyField(AccessOperation.WRITE, "EMPLOYEE", "Issue status"),
+				denyField(AccessOperation.WRITE, "EMPLOYEE", "Approver"),
+				allow(AccessOperation.CREATE, "HR_AGENT"),
+				allow(AccessOperation.READ, "HR_AGENT"),
+				allow(AccessOperation.WRITE, "HR_AGENT")
+		));
+		if (withEsign) {
+			access.add(denyField(AccessOperation.WRITE, "EMPLOYEE", "Provider"));
+			access.add(denyField(AccessOperation.WRITE, "EMPLOYEE", "Envelope id"));
+		}
+		return new PublishPackageRequest.TableSpec(
+				"Generated document",
+				true,
+				"DOC",
+				"HR General",
+				fields,
+				List.of(new PublishPackageRequest.SectionSpec("Letter", formFields)),
+				new PublishPackageRequest.ListSpec(List.of("Number", "Subject", "Issue status", "Opened for"), "Number", "DESC"),
+				access,
 				List.of()
 		);
 	}

@@ -67,6 +67,8 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
           modules: [
             { label: "Overview", to: "/admin" },
             { label: "Install applications", to: "/admin" },
+            { label: "Portal designer", to: "/admin/portal" },
+            { label: "Journey designer", to: "/admin/journeys" },
           ],
         },
         {
@@ -110,7 +112,12 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
       }
       return result;
     }
-    const installed = apps.filter((app) => app.installed && app.licensed && app.code === "HRSD").map((app) => ({ label: app.name, to: "/apps/hrsd" }));
+    const installed = apps
+      .filter((app) => app.installed && app.licensed && (app.code === "HRSD" || app.code === "PAYR" || app.code === "HRIS"))
+      .map((app) => ({
+        label: app.name,
+        to: app.code === "PAYR" ? "/apps/payroll" : app.code === "HRIS" ? "/apps/hris" : "/apps/hrsd",
+      }));
     const result: Section[] = [
       {
         name: "Self-Service",

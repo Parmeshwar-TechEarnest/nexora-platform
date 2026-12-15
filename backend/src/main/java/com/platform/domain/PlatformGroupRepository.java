@@ -30,6 +30,13 @@ public interface PlatformGroupRepository extends JpaRepository<PlatformGroup, UU
 	List<UUID> findIdsForMember(UUID userId, UUID instanceId);
 
 	@Query("""
+			select lower(g.name) from PlatformGroup g
+			join g.members member
+			where member.id = :userId and g.instance.id = :instanceId
+			""")
+	List<String> findNamesForMember(UUID userId, UUID instanceId);
+
+	@Query("""
 			select g from PlatformGroup g
 			join fetch g.instance
 			where g.id = :id

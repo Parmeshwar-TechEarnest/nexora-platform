@@ -25,6 +25,12 @@ type RequestRow = { id: string; number: string; summary: string; state: string; 
 type KnowledgeArticle = { id: string; number: string; title: string; body: string; topic: string };
 
 const TOPIC_ORDER = ["Benefits", "Payroll", "Life events", "Workplace"];
+const ASIDE_KINDS = new Set(["Requests", "Approvals", "Notifications"]);
+const FALLBACK_ASIDE: PortalSection[] = [
+  { id: "r", kind: "Requests", title: "My requests", body: "", sortOrder: 110 },
+  { id: "a", kind: "Approvals", title: "Approvals", body: "", sortOrder: 120 },
+  { id: "n", kind: "Notifications", title: "Notifications", body: "", sortOrder: 130 },
+];
 const FALLBACK_PAGES: PortalPageLayout[] = [
   {
     id: "fallback-home",
@@ -36,6 +42,7 @@ const FALLBACK_PAGES: PortalPageLayout[] = [
       { id: "t", kind: "Topics", title: "Browse by topic", body: "", sortOrder: 10 },
       { id: "c", kind: "Catalog", title: "More services", body: "", sortOrder: 20 },
       { id: "k", kind: "Knowledge", title: "Help articles", body: "", sortOrder: 30 },
+      ...FALLBACK_ASIDE,
     ],
   },
   {
@@ -44,7 +51,10 @@ const FALLBACK_PAGES: PortalPageLayout[] = [
     slug: "my-hr",
     navLabel: "My HR",
     sortOrder: 20,
-    sections: [{ id: "m", kind: "My HR", title: "My HR", body: "", sortOrder: 10 }],
+    sections: [
+      { id: "m", kind: "My HR", title: "My HR", body: "", sortOrder: 10 },
+      ...FALLBACK_ASIDE.map((section) => ({ ...section, id: `my-${section.id}` })),
+    ],
   },
 ];
 
@@ -201,7 +211,9 @@ export function PortalPage() {
   const firstName = user.displayName.split(" ")[0];
   const open = requests.filter((row) => row.state !== "Closed");
   const empty = matchedItems.length === 0 && untopicCatalogs.length === 0 && matchedArticles.length === 0;
-  const showSearch = activePage.sections.some((section) => ["Topics", "Catalog", "Knowledge"].includes(section.kind));
+  const mainSections = activePage.sections.filter((section) => !ASIDE_KINDS.has(section.kind));
+  const asideSections = activePage.sections.filter((section) => ASIDE_KINDS.has(section.kind));
+  const showSearch = mainSections.some((section) => ["Topics", "Catalog", "Knowledge"].includes(section.kind));
 
   function goPage(next: string) {
     setSlug(next);
@@ -352,6 +364,51 @@ export function PortalPage() {
             </ul>
           </section>
         );
+      case "Requests":
+        return (
+          <section className="portal-card" key={section.id}>
+            <h2>{heading} <span className="sn-count">{open.length}</span></h2>
+            {requests.length === 0 ? <p className="text-secondary mb-0">You have no requests yet.</p> : (
+              <ul>
+                {requests.slice(0, 5).map((row) => (
+                  <li key={row.id}>
+                    {requestTable ? <Link to={`/tables/${requestTable}?open=${row.id}`}>{row.number}</Link> : row.number}
+                    <span className="portal-request-summary">{row.summary}</span>
+                    <span className="status-pill">{row.state}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      case "Approvals":
+        return (
+          <section className="portal-card" key={section.id}>
+            <h2>{heading} {pending.length > 0 ? <span className="portal-badge">{pending.length}</span> : null}</h2>
+            {pending.length === 0 ? <p className="text-secondary mb-0">Nothing is waiting for you.</p> : (
+              <p className="mb-0"><Link to="/inbox">{pending.length} {pending.length === 1 ? "approval needs" : "approvals need"} your decision</Link></p>
+            )}
+          </section>
+        );
+      case "Notifications":
+        return (
+          <section className="portal-card" key={section.id}>
+            <h2>{heading}</h2>
+            {notifications.length === 0 ? <p className="text-secondary mb-0">No notifications yet.</p> : (
+              <ul>
+                {notifications.slice(0, 3).map((message) => (
+                  <li key={message.id}>
+                    <strong>{message.subject}</strong>
+                    <span className="portal-request-summary">{message.body}</span>
+                    <span className="text-secondary">
+                      {message.emailedAt ? "Emailed" : "In-app only"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
       default:
         return null;
     }
@@ -439,48 +496,15 @@ export function PortalPage() {
                   <p className="mb-0 text-secondary">{needle ? "Try another word." : "An installed application has not published a catalog item."}</p>
                 </section>
               ) : null}
-              {activePage.sections.map((section) => renderSection(section))}
+              {mainSections.map((section) => renderSection(section))}
             </>
           )}
         </div>
-        <aside className="portal-side">
-          <section className="portal-card">
-            <h2>My requests <span className="sn-count">{open.length}</span></h2>
-            {requests.length === 0 ? <p className="text-secondary mb-0">You have no requests yet.</p> : (
-              <ul>
-                {requests.slice(0, 5).map((row) => (
-                  <li key={row.id}>
-                    {requestTable ? <Link to={`/tables/${requestTable}?open=${row.id}`}>{row.number}</Link> : row.number}
-                    <span className="portal-request-summary">{row.summary}</span>
-                    <span className="status-pill">{row.state}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <section className="portal-card">
-            <h2>Approvals {pending.length > 0 ? <span className="portal-badge">{pending.length}</span> : null}</h2>
-            {pending.length === 0 ? <p className="text-secondary mb-0">Nothing is waiting for you.</p> : (
-              <p className="mb-0"><Link to="/inbox">{pending.length} {pending.length === 1 ? "approval needs" : "approvals need"} your decision</Link></p>
-            )}
-          </section>
-          <section className="portal-card">
-            <h2>Notifications</h2>
-            {notifications.length === 0 ? <p className="text-secondary mb-0">No notifications yet.</p> : (
-              <ul>
-                {notifications.slice(0, 3).map((message) => (
-                  <li key={message.id}>
-                    <strong>{message.subject}</strong>
-                    <span className="portal-request-summary">{message.body}</span>
-                    <span className="text-secondary">
-                      {message.emailedAt ? "Emailed" : "In-app only"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </aside>
+        {asideSections.length > 0 ? (
+          <aside className="portal-side">
+            {asideSections.map((section) => renderSection(section))}
+          </aside>
+        ) : null}
       </main>
     </div>
   );

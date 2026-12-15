@@ -39,7 +39,7 @@ Legend - **SN** = common ServiceNow capability area.
 | B5 | Form layout designer | Form designer | Sections, related lists | | |
 | B6 | List layout / views | List layout | Columns, sort, filter | | |
 | B7 | UI policies | UI policy | Show/hide/mandatory on conditions | | |
-| B8 | Client scripts | Client script | Phase 2 or sandbox JS | | |
+| B8 | Client scripts | Client script | Sandbox g_form (CS-1) | Done | |
 | B9 | Related lists | Related lists | Metadata-driven | | |
 | B10 | Encoded query / conditions | Conditions | Filter + ACL conditions | | |
 | B11 | Scoped applications | Scoped apps | Namespace + cross-scope ACL | | |

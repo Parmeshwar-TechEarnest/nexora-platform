@@ -64,7 +64,7 @@ export function PropertiesPage() {
           <p className="eyebrow">Admin Workspace</p>
           <h1>System properties</h1>
         </div>
-        <p className="hr-banner-note">Values for this instance. An update set carries them to UAT and production. Mail uses mail.from and mail.enabled. Outbound addresses are managed under Outbound Integration.</p>
+        <p className="hr-banner-note">Values for this instance. An update set carries them to UAT and production. Mail uses mail.from and mail.enabled. E-sign uses esign.provider (Stub or DocuSign) plus esign.docusign.* for the DocuSign adapter shell. Outbound addresses are managed under Outbound Integration.</p>
       </div>
       {error ? <div className="alert alert-danger">{error}</div> : null}
       <section className="panel">

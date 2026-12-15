@@ -12,7 +12,7 @@ const empty = {
   hour: "0",
   minute: "0",
   everyMinutes: "5",
-  action: "RECORD_RUN" as "RECORD_RUN" | "WRITE_PROPERTY",
+  action: "RECORD_RUN" as "RECORD_RUN" | "WRITE_PROPERTY" | "HRIS_PULL",
   actionDetail: "",
 };
 
@@ -49,7 +49,9 @@ export function JobsPage() {
         minute: draft.scheduleKind === "DAILY" ? Number(draft.minute) : undefined,
         everyMinutes: draft.scheduleKind === "EVERY_MINUTES" ? Number(draft.everyMinutes) : undefined,
         action: draft.action,
-        actionDetail: draft.action === "WRITE_PROPERTY" ? draft.actionDetail.trim() : undefined,
+        actionDetail: draft.action === "WRITE_PROPERTY" || draft.action === "HRIS_PULL"
+          ? draft.actionDetail.trim()
+          : undefined,
       });
       setJobs((current) => [...current, saved].sort((left, right) => left.name.localeCompare(right.name)));
       setDraft(empty);
@@ -83,6 +85,9 @@ export function JobsPage() {
   function describeAction(job: ScheduledJob) {
     if (job.action === "WRITE_PROPERTY") {
       return `Write property ${job.actionDetail}`;
+    }
+    if (job.action === "HRIS_PULL") {
+      return `HRIS pull ${job.actionDetail}`;
     }
     return "Record the run";
   }
@@ -149,10 +154,11 @@ export function JobsPage() {
               id="job-action"
               className="form-select form-select-sm"
               value={draft.action}
-              onChange={(event) => setDraft({ ...draft, action: event.target.value as "RECORD_RUN" | "WRITE_PROPERTY" })}
+              onChange={(event) => setDraft({ ...draft, action: event.target.value as "RECORD_RUN" | "WRITE_PROPERTY" | "HRIS_PULL" })}
             >
               <option value="RECORD_RUN">Record the run</option>
               <option value="WRITE_PROPERTY">Write a system property</option>
+              <option value="HRIS_PULL">HRIS pull</option>
             </select>
           </div>
           {draft.action === "WRITE_PROPERTY" ? (
@@ -162,6 +168,18 @@ export function JobsPage() {
                 id="job-property"
                 className="form-control form-control-sm"
                 placeholder="job.last.run"
+                value={draft.actionDetail}
+                onChange={(event) => setDraft({ ...draft, actionDetail: event.target.value })}
+              />
+            </div>
+          ) : null}
+          {draft.action === "HRIS_PULL" ? (
+            <div className="col-md-3">
+              <label className="form-label" htmlFor="job-connector">Connector id</label>
+              <input
+                id="job-connector"
+                className="form-control form-control-sm"
+                placeholder="HRIS connector UUID"
                 value={draft.actionDetail}
                 onChange={(event) => setDraft({ ...draft, actionDetail: event.target.value })}
               />

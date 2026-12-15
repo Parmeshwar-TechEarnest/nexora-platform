@@ -22,6 +22,14 @@ public class HrisPackageSeeder implements ApplicationRunner {
 		Integer highest = versionRepository.highestVersion("HRIS");
 		if (highest == null) {
 			publisher.publish(HrisDelivery.first());
+			highest = 1;
+		}
+		if (highest < 2) {
+			publisher.publish(HrisDelivery.second());
+			highest = 2;
+		}
+		if (highest < 3) {
+			publisher.publish(HrisDelivery.third());
 		}
 	}
 

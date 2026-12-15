@@ -26,6 +26,14 @@ public class EmployeeCenterPackageSeeder implements ApplicationRunner {
 		}
 		if (highest < 2) {
 			publisher.publish(EmployeeCenterDelivery.second());
+			highest = 2;
+		}
+		if (highest < 3) {
+			publisher.publish(EmployeeCenterDelivery.third());
+			highest = 3;
+		}
+		if (highest < 4) {
+			publisher.publish(EmployeeCenterDelivery.fourth());
 		}
 	}
 

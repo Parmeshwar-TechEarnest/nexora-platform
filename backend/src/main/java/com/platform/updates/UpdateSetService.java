@@ -174,6 +174,65 @@ public class UpdateSetService {
 	}
 
 	@Transactional
+	public UpdateSetResponse captureFlow(
+			PlatformPrincipal principal,
+			UUID updateSetId,
+			String setName,
+			BehaviorDefinition definition
+	) {
+		requireAdmin(principal);
+		if (definition == null || definition.getInstance() == null
+				|| !definition.getInstance().getId().equals(principal.getInstanceId())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Flow is not on this instance");
+		}
+		if (definition.getKind() != BehaviorKind.FLOW) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only flows can be exported as journey changes");
+		}
+		PackageDocument.FlowSpec flow = read(definition.getDetail(), PackageDocument.FlowSpec.class);
+		if (flow == null || flow.steps() == null || flow.steps().isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This flow has no steps to export");
+		}
+		String target = flow.name() == null || flow.name().isBlank() ? definition.getName() : flow.name().trim();
+		List<BehaviorDefinition> notifications = definitionRepository.findByInstanceIdAndKindOrderByNameAsc(
+				principal.getInstanceId(),
+				BehaviorKind.NOTIFICATION
+		);
+		List<PackageDocument.NotificationSpec> used = notificationsFor(flow, notifications);
+		String detail = json.writeValueAsString(new UpdatePayloads.FlowChange(definition.getApplicationCode(), flow, used));
+
+		UpdateSet set;
+		if (updateSetId != null) {
+			set = owned(principal, updateSetId);
+			if (!set.getSource().getId().equals(principal.getInstanceId())) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Capture an update set from the instance that owns it");
+			}
+		} else {
+			CustomerInstance instance = instance(principal);
+			String name = setName == null || setName.isBlank()
+					? "Journey " + target
+					: setName.trim();
+			set = new UpdateSet();
+			set.setId(UUID.randomUUID());
+			set.setClient(instance.getClient());
+			set.setSource(instance);
+			set.setName(name);
+			set.setCreatedAt(Instant.now());
+			setRepository.save(set);
+		}
+
+		List<UpdateSetChange> current = changeRepository.findByUpdateSet_IdOrderByPositionAsc(set.getId());
+		for (UpdateSetChange change : current) {
+			if (change.getKind() == UpdateKind.FLOW && change.getTarget().equalsIgnoreCase(target)) {
+				changeRepository.delete(change);
+			}
+		}
+		List<UpdateSetChange> remaining = changeRepository.findByUpdateSet_IdOrderByPositionAsc(set.getId());
+		int position = remaining.stream().mapToInt(UpdateSetChange::getPosition).max().orElse(0) + 1;
+		store(set, UpdateKind.FLOW, target, detail, position);
+		return toResponse(set, changeRepository.findByUpdateSet_IdOrderByPositionAsc(set.getId()));
+	}
+
+	@Transactional
 	public UpdateSetResponse addChange(PlatformPrincipal principal, UUID id, AddChangeRequest request) {
 		requireAdmin(principal);
 		UpdateSet set = owned(principal, id);

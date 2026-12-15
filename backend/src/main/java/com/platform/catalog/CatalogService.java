@@ -292,6 +292,47 @@ public class CatalogService {
 		return toResponse(table);
 	}
 
+	@Transactional
+	public void ensureFieldChoices(UUID tableId, String fieldName, List<String> choices) {
+		FieldDefinition field = fieldRepository.findByTableIdOrderByPositionAsc(tableId).stream()
+				.filter(item -> item.getName().equals(fieldName) && item.getFieldType() == FieldType.CHOICE)
+				.findFirst()
+				.orElse(null);
+		if (field == null || choices == null || choices.isEmpty()) {
+			return;
+		}
+		List<String> wanted = choices.stream().map(String::trim).filter(value -> !value.isBlank()).distinct().toList();
+		List<FieldChoice> existing = choiceRepository.findForFields(List.of(field.getId()));
+		Set<String> present = new HashSet<>();
+		int position = 0;
+		for (FieldChoice choice : existing) {
+			present.add(choice.getValue());
+			position = Math.max(position, choice.getPosition());
+		}
+		List<FieldChoice> missing = new ArrayList<>();
+		for (String value : wanted) {
+			if (present.contains(value)) {
+				continue;
+			}
+			FieldChoice row = new FieldChoice();
+			row.setId(UUID.randomUUID());
+			row.setField(field);
+			row.setValue(value);
+			row.setLabel(value);
+			row.setPosition(++position);
+			missing.add(row);
+			present.add(value);
+		}
+		if (missing.isEmpty() && present.containsAll(wanted)) {
+			return;
+		}
+		if (!missing.isEmpty()) {
+			choiceRepository.saveAll(missing);
+		}
+		field.setChoices(jsonValues.writeList(wanted));
+		fieldRepository.save(field);
+	}
+
 	@Transactional(readOnly = true)
 	public DataTable requireInInstance(PlatformPrincipal principal, UUID tableId) {
 		DataTable table = tableRepository.findDetailed(tableId)

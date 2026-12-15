@@ -1,6 +1,7 @@
 package com.platform.applications;
 
 import com.platform.auth.PlatformPrincipal;
+import com.platform.catalog.CatalogService;
 import com.platform.domain.ArtifactKind;
 import com.platform.domain.CustomerInstance;
 import com.platform.domain.CustomerInstanceRepository;
@@ -43,6 +44,7 @@ public class ApplicationCatalogService {
 	private final DataTableRepository tableRepository;
 	private final RecordService recordService;
 	private final PackageUpgradeEventRepository upgradeEvents;
+	private final CatalogService catalogService;
 
 	public ApplicationCatalogService(
 			InstalledApplicationRepository installedRepository,
@@ -54,7 +56,8 @@ public class ApplicationCatalogService {
 			PackageInstaller packageInstaller,
 			DataTableRepository tableRepository,
 			RecordService recordService,
-			PackageUpgradeEventRepository upgradeEvents
+			PackageUpgradeEventRepository upgradeEvents,
+			CatalogService catalogService
 	) {
 		this.installedRepository = installedRepository;
 		this.instanceRepository = instanceRepository;
@@ -66,6 +69,7 @@ public class ApplicationCatalogService {
 		this.tableRepository = tableRepository;
 		this.recordService = recordService;
 		this.upgradeEvents = upgradeEvents;
+		this.catalogService = catalogService;
 	}
 
 	@Transactional(readOnly = true)
@@ -150,6 +154,9 @@ public class ApplicationCatalogService {
 			if ("HRIS".equals(code)) {
 				seedHris(principal);
 			}
+			if ("PAYR".equals(code)) {
+				seedPayroll(principal);
+			}
 		} else if (resolved.known() != null && resolved.known().installable()) {
 			installed.setVersionNumber(0);
 			installedRepository.save(installed);
@@ -204,6 +211,9 @@ public class ApplicationCatalogService {
 		}
 		if ("HRIS".equals(code)) {
 			seedHris(principal);
+		}
+		if ("PAYR".equals(code)) {
+			seedPayroll(principal);
 		}
 		Resolved resolved = resolve(code, instance);
 		return response(code, resolved.name(), resolved.description(), true, true, true, instance);
@@ -373,6 +383,19 @@ public class ApplicationCatalogService {
 	}
 
 	private void seedTemplates(PlatformPrincipal principal) {
+		DataTable documents = tableRepository.findForInstance(principal.getInstanceId()).stream()
+				.filter(table -> "Generated document".equals(table.getLabel()) && "HR Service Delivery".equals(table.getApplication().getName()))
+				.findFirst()
+				.orElse(null);
+		if (documents != null) {
+			catalogService.ensureFieldChoices(documents.getId(), "issue_status", List.of(
+					"Draft",
+					"Pending approval",
+					"Issued",
+					"Sent for signature",
+					"Signed"
+			));
+		}
 		DataTable template = tableRepository.findForInstance(principal.getInstanceId()).stream()
 				.filter(table -> "Document template".equals(table.getLabel()) && "HR Service Delivery".equals(table.getApplication().getName()))
 				.findFirst()
@@ -442,24 +465,42 @@ public class ApplicationCatalogService {
 		if (connectorTable == null || mapTable == null) {
 			return;
 		}
-		String connectorId = null;
+		String stubId = null;
+		String workdayId = null;
 		for (var row : recordService.list(principal, connectorTable.getId())) {
-			if ("Stub HRIS".equalsIgnoreCase(row.values().getOrDefault("name", ""))) {
-				connectorId = row.id().toString();
-				break;
+			String name = row.values().getOrDefault("name", "");
+			if ("Stub HRIS".equalsIgnoreCase(name)) {
+				stubId = row.id().toString();
+			}
+			if ("Workday shell".equalsIgnoreCase(name)) {
+				workdayId = row.id().toString();
 			}
 		}
-		if (connectorId == null) {
+		if (stubId == null) {
 			var created = recordService.createGenerated(principal, connectorTable.getId(), Map.of(
 					"name", "Stub HRIS",
 					"provider", "Stub",
 					"status", "Running",
 					"notes", "Default inbound connector for API-key person sync."
 			));
-			connectorId = created.id().toString();
+			stubId = created.id().toString();
 		}
+		if (workdayId == null) {
+			var created = recordService.createGenerated(principal, connectorTable.getId(), Map.of(
+					"name", "Workday shell",
+					"provider", "Workday",
+					"status", "Paused",
+					"notes", "Named Workday adapter shell. Set Client id, Client secret, and Tenant, then set Status to Running."
+			));
+			workdayId = created.id().toString();
+		}
+		seedHrisMaps(principal, mapTable.getId(), stubId);
+		seedHrisMaps(principal, mapTable.getId(), workdayId);
+	}
+
+	private void seedHrisMaps(PlatformPrincipal principal, UUID mapTableId, String connectorId) {
 		Set<String> present = new HashSet<>();
-		for (var row : recordService.list(principal, mapTable.getId())) {
+		for (var row : recordService.list(principal, mapTableId)) {
 			if (!connectorId.equals(row.values().getOrDefault("connector", ""))) {
 				continue;
 			}
@@ -483,7 +524,7 @@ public class ApplicationCatalogService {
 			if (present.contains(key)) {
 				continue;
 			}
-			recordService.createGenerated(principal, mapTable.getId(), Map.of(
+			recordService.createGenerated(principal, mapTableId, Map.of(
 					"connector", connectorId,
 					"source_field", map[0],
 					"target_field", map[1],
@@ -492,6 +533,84 @@ public class ApplicationCatalogService {
 			));
 			order += 10;
 			present.add(key);
+		}
+	}
+
+	private void seedPayroll(PlatformPrincipal principal) {
+		DataTable periodTable = tableRepository.findForInstance(principal.getInstanceId()).stream()
+				.filter(table -> "Pay period".equals(table.getLabel()) && "Payroll engine".equals(table.getApplication().getName()))
+				.findFirst()
+				.orElse(null);
+		DataTable earningTable = tableRepository.findForInstance(principal.getInstanceId()).stream()
+				.filter(table -> "Earning code".equals(table.getLabel()) && "Payroll engine".equals(table.getApplication().getName()))
+				.findFirst()
+				.orElse(null);
+		DataTable deductionTable = tableRepository.findForInstance(principal.getInstanceId()).stream()
+				.filter(table -> "Deduction code".equals(table.getLabel()) && "Payroll engine".equals(table.getApplication().getName()))
+				.findFirst()
+				.orElse(null);
+		if (periodTable == null || earningTable == null || deductionTable == null) {
+			return;
+		}
+		if (recordService.list(principal, periodTable.getId()).isEmpty()) {
+			java.time.LocalDate today = java.time.LocalDate.now();
+			java.time.LocalDate start = today.withDayOfMonth(1);
+			java.time.LocalDate end = start.withDayOfMonth(start.lengthOfMonth());
+			recordService.createGenerated(principal, periodTable.getId(), Map.of(
+					"name", start.getMonth().name().charAt(0) + start.getMonth().name().substring(1).toLowerCase() + " " + start.getYear(),
+					"start_date", start.toString(),
+					"end_date", end.toString(),
+					"pay_date", end.toString(),
+					"status", "Open",
+					"notes", "Seeded open period"
+			));
+		}
+		Set<String> earningCodes = new HashSet<>();
+		for (var row : recordService.list(principal, earningTable.getId())) {
+			String code = row.values().getOrDefault("code", "");
+			if (!code.isBlank()) {
+				earningCodes.add(code.trim().toUpperCase());
+			}
+		}
+		for (String[] row : List.of(
+				new String[]{"REG", "Regular pay", "Regular", "5000"},
+				new String[]{"OT", "Overtime", "Overtime", "0"},
+				new String[]{"BONUS", "Bonus", "Bonus", "0"}
+		)) {
+			if (earningCodes.contains(row[0])) {
+				continue;
+			}
+			recordService.createGenerated(principal, earningTable.getId(), Map.of(
+					"code", row[0],
+					"name", row[1],
+					"type", row[2],
+					"enabled", "Yes",
+					"default_amount", row[3]
+			));
+			earningCodes.add(row[0]);
+		}
+		Set<String> deductionCodes = new HashSet<>();
+		for (var row : recordService.list(principal, deductionTable.getId())) {
+			String code = row.values().getOrDefault("code", "");
+			if (!code.isBlank()) {
+				deductionCodes.add(code.trim().toUpperCase());
+			}
+		}
+		for (String[] row : List.of(
+				new String[]{"TAX", "Income tax", "Tax", "500"},
+				new String[]{"HEALTH", "Health benefit", "Benefit", "0"}
+		)) {
+			if (deductionCodes.contains(row[0])) {
+				continue;
+			}
+			recordService.createGenerated(principal, deductionTable.getId(), Map.of(
+					"code", row[0],
+					"name", row[1],
+					"type", row[2],
+					"enabled", "Yes",
+					"default_amount", row[3]
+			));
+			deductionCodes.add(row[0]);
 		}
 	}
 
@@ -507,6 +626,16 @@ public class ApplicationCatalogService {
 		if (pageTable == null || sectionTable == null) {
 			return;
 		}
+		catalogService.ensureFieldChoices(sectionTable.getId(), "kind", List.of(
+				"Topics",
+				"Catalog",
+				"Knowledge",
+				"My HR",
+				"Announcement",
+				"Requests",
+				"Approvals",
+				"Notifications"
+		));
 		Map<String, String> pagesBySlug = new HashMap<>();
 		for (var row : recordService.list(principal, pageTable.getId())) {
 			String slug = row.values().get("slug");
@@ -547,7 +676,13 @@ public class ApplicationCatalogService {
 		seedPortalSection(principal, sectionTable.getId(), sectionKeys, homeId, "Topics", "Browse by topic", "10");
 		seedPortalSection(principal, sectionTable.getId(), sectionKeys, homeId, "Catalog", "More services", "20");
 		seedPortalSection(principal, sectionTable.getId(), sectionKeys, homeId, "Knowledge", "Help articles", "30");
+		seedPortalSection(principal, sectionTable.getId(), sectionKeys, homeId, "Requests", "My requests", "110");
+		seedPortalSection(principal, sectionTable.getId(), sectionKeys, homeId, "Approvals", "Approvals", "120");
+		seedPortalSection(principal, sectionTable.getId(), sectionKeys, homeId, "Notifications", "Notifications", "130");
 		seedPortalSection(principal, sectionTable.getId(), sectionKeys, myHrId, "My HR", "My HR", "10");
+		seedPortalSection(principal, sectionTable.getId(), sectionKeys, myHrId, "Requests", "My requests", "110");
+		seedPortalSection(principal, sectionTable.getId(), sectionKeys, myHrId, "Approvals", "Approvals", "120");
+		seedPortalSection(principal, sectionTable.getId(), sectionKeys, myHrId, "Notifications", "Notifications", "130");
 	}
 
 	private void seedPortalSection(

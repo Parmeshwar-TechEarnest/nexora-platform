@@ -36,6 +36,17 @@ type LetterRow = {
   id: string;
   number: string;
   subject: string;
+  issueStatus: string;
+  provider: string;
+};
+
+type PayslipRow = {
+  id: string;
+  number: string;
+  summary: string;
+  status: string;
+  gross: string;
+  net: string;
 };
 
 const centerLabel: Record<string, string> = {
@@ -51,10 +62,12 @@ export function MyHrSummary() {
   const [caseTableId, setCaseTableId] = useState("");
   const [profileTableId, setProfileTableId] = useState("");
   const [documentTableId, setDocumentTableId] = useState("");
+  const [payslipTableId, setPayslipTableId] = useState("");
   const [profile, setProfile] = useState<ProfileCard | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [cases, setCases] = useState<CaseRow[]>([]);
   const [letters, setLetters] = useState<LetterRow[]>([]);
+  const [payslips, setPayslips] = useState<PayslipRow[]>([]);
 
   useEffect(() => {
     if (!user) {
@@ -71,9 +84,11 @@ export function MyHrSummary() {
         const profileTable = tables.find((table) => table.label === "Employee profile" && table.applicationName === "HR Service Delivery");
         const historyTable = tables.find((table) => table.label === "Employment history" && table.applicationName === "HR Service Delivery");
         const documentTable = tables.find((table) => table.label === "Generated document" && table.applicationName === "HR Service Delivery");
+        const payslipTable = tables.find((table) => table.label === "Payslip" && table.applicationName === "Payroll engine");
         setCaseTableId(hrCase.id);
         setProfileTableId(profileTable?.id ?? "");
         setDocumentTableId(documentTable?.id ?? "");
+        setPayslipTableId(payslipTable?.id ?? "");
 
         const records = await fetchRecords(hrCase.id);
         const byId = new Map<string, CaseRow>();
@@ -129,10 +144,27 @@ export function MyHrSummary() {
 
         if (documentTable) {
           const generated = await fetchRecords(documentTable.id);
-          setLetters(generated.map((row) => ({
+          const mineId = mine?.id ?? "";
+          setLetters(generated
+            .filter((row) => !mineId || !row.values.opened_for || row.values.opened_for === mineId)
+            .map((row) => ({
+              id: row.id,
+              number: row.values.number ?? "",
+              subject: row.values.subject ?? row.values.short_description ?? "",
+              issueStatus: row.values.issue_status ?? "",
+              provider: row.values.provider ?? "",
+            })));
+        }
+
+        if (payslipTable) {
+          const slips = await fetchRecords(payslipTable.id);
+          setPayslips(slips.map((row) => ({
             id: row.id,
             number: row.values.number ?? "",
-            subject: row.values.subject ?? row.values.short_description ?? "",
+            summary: row.values.short_description ?? "Payslip",
+            status: row.values.status ?? "",
+            gross: row.values.gross_amount ?? "",
+            net: row.values.net_amount ?? "",
           })));
         }
       })
@@ -238,32 +270,68 @@ export function MyHrSummary() {
           <ul className="portal-card mb-0">
             {letters.map((letter) => (
               <li key={letter.id}>
-                {documentTableId ? (
-                  <>
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  {documentTableId ? (
                     <Link to={`/tables/${documentTableId}?open=${letter.id}`}>
                       <strong>{letter.number}</strong> {letter.subject}
                     </Link>
-                    {" "}
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-secondary"
-                      onClick={() => {
-                        openLetterPrint(documentTableId, letter.id).catch((caught: unknown) => {
-                          setError(caught instanceof Error ? caught.message : "Unable to print the letter");
-                        });
-                      }}
-                    >
-                      Print
-                    </button>
-                  </>
-                ) : (
-                  <strong>{letter.number}</strong>
-                )}
+                  ) : (
+                    <strong>{letter.number} {letter.subject}</strong>
+                  )}
+                  {letter.issueStatus ? (
+                    <span className={`status-pill ${letter.issueStatus === "Signed" ? "hr-state-open" : ""}`}>
+                      {letter.issueStatus}
+                    </span>
+                  ) : null}
+                </div>
+                {letter.issueStatus === "Signed" ? (
+                  <p className="portal-request-summary mb-1">Signed{letter.provider ? ` via ${letter.provider}` : ""} — you can print a copy.</p>
+                ) : null}
+                {letter.issueStatus === "Sent for signature" ? (
+                  <p className="portal-request-summary mb-1">Awaiting your signature{letter.provider ? ` (${letter.provider})` : ""}.</p>
+                ) : null}
+                {documentTableId ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary mt-1"
+                    onClick={() => {
+                      openLetterPrint(documentTableId, letter.id).catch((caught: unknown) => {
+                        setError(caught instanceof Error ? caught.message : "Unable to print the letter");
+                      });
+                    }}
+                  >
+                    Print
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {payslipTableId ? (
+        <section className="portal-section">
+          <h2>Payslips <span className="sn-count">{payslips.length}</span></h2>
+          {payslips.length === 0 ? (
+            <p className="text-secondary mb-0">No payslips yet.</p>
+          ) : (
+            <ul className="portal-card mb-0">
+              {payslips.map((slip) => (
+                <li key={slip.id}>
+                  <Link to={`/tables/${payslipTableId}?open=${slip.id}`}>
+                    <strong>{slip.number}</strong> {slip.summary}
+                  </Link>
+                  <p className="portal-request-summary mb-0">
+                    {slip.status || "Issued"}
+                    {slip.gross ? ` · gross ${slip.gross}` : ""}
+                    {slip.net ? ` · net ${slip.net}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

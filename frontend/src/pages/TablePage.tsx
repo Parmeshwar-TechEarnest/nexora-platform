@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { addFields, createUiPolicy, deleteAttachment, deleteRecord, fetchAssignees, fetchAttachments, fetchClocks, fetchForm, fetchGroups, fetchHistory, fetchListLayout, fetchRecord, fetchRecords, fetchRelatedLists, fetchRelatedRecords, fetchTable, fetchTables, fetchUiPolicies, saveRecord, uploadAttachment } from "../api";
-import type { Assignee, AttachmentInfo, AuditEntry, DataRecord, DataTable, FieldDefinition, FieldType, FormLayout, Group, JournalKind, ListLayout, RelatedListDefinition, RelatedRecords, SlaClock, TableSummary, UiPolicy, UiPolicyCondition } from "../api";
+import { addFields, createClientScript, createUiPolicy, deleteAttachment, deleteRecord, fetchAssignees, fetchAttachments, fetchClientScripts, fetchClocks, fetchForm, fetchGroups, fetchHistory, fetchListLayout, fetchRecord, fetchRecords, fetchRelatedLists, fetchRelatedRecords, fetchTable, fetchTables, fetchUiPolicies, saveRecord, uploadAttachment } from "../api";
+import type { Assignee, AttachmentInfo, AuditEntry, ClientScript, ClientScriptWhen, DataRecord, DataTable, FieldDefinition, FieldType, FormLayout, Group, JournalKind, ListLayout, RelatedListDefinition, RelatedRecords, SlaClock, TableSummary, UiPolicy, UiPolicyCondition } from "../api";
 import { useAuth } from "../auth";
+import { runOnChange, runOnLoad, runOnSubmit } from "../clientScripts";
+import type { GFormApi } from "../clientScripts";
 import { ActivityStream } from "../components/ActivityStream";
 import { AppShell } from "../components/AppShell";
 import { ListView } from "../components/ListView";
+import { RecordFormSection, RecordFormShell } from "../components/RecordFormShell";
 import { TableLayoutEditor } from "./TableLayoutEditor";
 import { AccessRulesEditor } from "./AccessRulesEditor";
 import { ImportRows } from "./ImportRows";
@@ -48,6 +51,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [newLabel, setNewLabel] = useState("");
   const [newType, setNewType] = useState<FieldType>("TEXT");
@@ -59,6 +63,11 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
   const [policyConditions, setPolicyConditions] = useState<Array<{ field: string; value: string }>>([{ field: "", value: "" }]);
   const [thenField, setThenField] = useState("");
   const [policyEffect, setPolicyEffect] = useState<"HIDE" | "REQUIRE" | "READ_ONLY">("REQUIRE");
+  const [clientScripts, setClientScripts] = useState<ClientScript[]>([]);
+  const [scriptName, setScriptName] = useState("");
+  const [scriptWhen, setScriptWhen] = useState<ClientScriptWhen>("ON_CHANGE");
+  const [scriptField, setScriptField] = useState("");
+  const [scriptBody, setScriptBody] = useState("g_form.setValue('short_description', g_form.getValue(control) + ' (scripted)');");
 
   useEffect(() => {
     let active = true;
@@ -73,8 +82,9 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
       fetchListLayout(tableId),
       fetchRelatedLists(tableId),
       fetchUiPolicies(tableId),
+      fetchClientScripts(tableId),
     ])
-      .then(([loadedTable, loadedRecords, loadedForm, loadedList, loadedRelated, loadedPolicies]) => {
+      .then(([loadedTable, loadedRecords, loadedForm, loadedList, loadedRelated, loadedPolicies, loadedScripts]) => {
         if (!active) {
           return;
         }
@@ -84,6 +94,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         setListLayout(loadedList);
         setRelatedLists(loadedRelated);
         setPolicies(loadedPolicies);
+        setClientScripts(loadedScripts);
         setValues(emptyValues(loadedTable));
       })
       .catch((caught: unknown) => {
@@ -156,6 +167,46 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     return Boolean(table?.extendsTask) && (field.name === "number" || field.name === "opened_at" || field.name === "closed_at");
   }
 
+  function buildGForm(
+    snapshot: Record<string, string>,
+    apply: (next: Record<string, string>) => void,
+    isNew: boolean,
+  ): GFormApi {
+    const bag = { ...snapshot };
+    return {
+      getValue(field: string) {
+        return bag[field] ?? "";
+      },
+      setValue(field: string, value: string) {
+        bag[field] = value == null ? "" : String(value);
+        apply({ ...bag });
+      },
+      addErrorMessage(text: string) {
+        setError(text);
+      },
+      clearMessages() {
+        setError(null);
+      },
+      isNewRecord() {
+        return isNew;
+      },
+    };
+  }
+
+  function applyFieldChange(fieldName: string, nextValue: string) {
+    setValues((current) => {
+      const next = { ...current, [fieldName]: nextValue };
+      const gForm = buildGForm(next, (updated) => {
+        Object.assign(next, updated);
+      }, creating && !editingId);
+      const problem = runOnChange(clientScripts, fieldName, gForm);
+      if (problem) {
+        setError(problem);
+      }
+      return { ...next };
+    });
+  }
+
   function policyConditionsOf(policy: UiPolicy): UiPolicyCondition[] {
     if (policy.conditions && policy.conditions.length > 0) {
       return policy.conditions;
@@ -218,9 +269,25 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         next[field.name] = stored;
       }
     }
-    setValues(next);
+    const gForm = buildGForm(next, (updated) => Object.assign(next, updated), false);
+    const problem = runOnLoad(clientScripts, gForm);
+    setValues({ ...next });
     setActiveSection(0);
-    setError(null);
+    setError(problem);
+  }
+
+  function startCreate() {
+    if (!table) {
+      return;
+    }
+    const next = emptyValues(table);
+    setCreating(true);
+    setEditingId(null);
+    const gForm = buildGForm(next, (updated) => Object.assign(next, updated), true);
+    const problem = runOnLoad(clientScripts, gForm);
+    setValues({ ...next });
+    setActiveSection(0);
+    setError(problem);
   }
 
   function openRecord(recordId: string) {
@@ -249,7 +316,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     setError(null);
   }
 
-  async function save(stay: boolean) {
+  async function save(mode: "close" | "stay" | "new") {
     if (!table) {
       return;
     }
@@ -258,17 +325,28 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
       setError(problem);
       return;
     }
+    const working = { ...values };
+    const gForm = buildGForm(working, (updated) => Object.assign(working, updated), creating && !editingId);
+    const scriptProblem = runOnSubmit(clientScripts, gForm);
+    if (scriptProblem) {
+      setValues({ ...working });
+      setError(scriptProblem);
+      return;
+    }
+    setValues({ ...working });
     setSaving(true);
     setError(null);
     try {
-      const saved = await saveRecord(table.id, values, editingId ?? undefined);
+      const saved = await saveRecord(table.id, working, editingId ?? undefined);
       setRecords((current) => {
         const without = current.filter((record) => record.id !== saved.id);
         return [saved, ...without];
       });
-      if (stay) {
+      if (mode === "stay") {
         showRecord(await fetchRecord(table.id, saved.id));
         setRefresh((value) => value + 1);
+      } else if (mode === "new") {
+        startCreate();
       } else {
         closeForm();
       }
@@ -277,11 +355,6 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     } finally {
       setSaving(false);
     }
-  }
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void save(false);
   }
 
   async function removeRecords(ids: string[]) {
@@ -385,7 +458,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         className="form-select"
         value={values[field.name] ?? ""}
         disabled={locked}
-        onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}
+        onChange={(event) => applyFieldChange(field.name, event.target.value)}
       >
         <option value="">{placeholder}</option>
         {options.map((option) => (
@@ -416,7 +489,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
             className="form-select"
             value={values[field.name] ?? "false"}
             disabled={locked}
-            onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}
+            onChange={(event) => applyFieldChange(field.name, event.target.value)}
           >
             <option value="true">True</option>
             <option value="false">False</option>
@@ -444,7 +517,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
               placeholder={field.journalKind === "WORK_NOTE" ? "Work notes" : "Additional comments"}
               value={values[field.name] ?? ""}
               readOnly={locked}
-              onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}
+              onChange={(event) => applyFieldChange(field.name, event.target.value)}
             />
           </>
         ) : null}
@@ -456,7 +529,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
             value={values[field.name] ?? ""}
             readOnly={locked}
             placeholder={serverOwned && field.name === "number" ? "Assigned when you save" : undefined}
-            onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}
+            onChange={(event) => applyFieldChange(field.name, event.target.value)}
           />
         ) : null}
       </>
@@ -503,167 +576,152 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         </div>
       ) : null}
       {!table && !error ? <p className="page-status">Loading table…</p> : null}
-      {error ? <div className="alert alert-danger">{error}</div> : null}
+      {error && !(creating || editingId) ? <div className="alert alert-danger">{error}</div> : null}
       {table && (creating || editingId) ? (
-        <>
-          <div className="sn-form-header">
-            <div className="sn-form-heading">
-              <button className="sn-back" type="button" aria-label={`Back to ${table.label}`} onClick={closeForm}>‹</button>
-              <div>
-                <span className="sn-form-table">{table.label}</span>
-                <h1>{heading}</h1>
-              </div>
-            </div>
-            <div className="sn-form-actions">
+        <RecordFormShell
+          title={heading}
+          mode={editingId ? "update" : "create"}
+          tableLabel={table.label}
+          pending={saving}
+          formError={error}
+          canCustomizeLayout={admin}
+          onCustomizeLayout={() => setLayoutOpen(true)}
+          onCancel={closeForm}
+          onSave={() => void save(editingId ? "stay" : "close")}
+          onSaveAndNew={editingId ? undefined : () => void save("new")}
+          onDelete={editingId && admin ? () => void deleteCurrent() : undefined}
+          related={(
+            <>
               {editingId ? (
-                <>
-                  <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving} onClick={() => void save(true)}>Save</button>
-                  <button className="btn btn-accent btn-sm" type="submit" form="record-form" disabled={saving}>{saving ? "Saving…" : "Update"}</button>
-                  {admin ? <button className="btn btn-outline-danger btn-sm" type="button" onClick={() => void deleteCurrent()}>Delete</button> : null}
-                </>
-              ) : (
-                <button className="btn btn-accent btn-sm" type="submit" form="record-form" disabled={saving}>{saving ? "Saving…" : "Submit"}</button>
-              )}
-            </div>
-          </div>
-          <div className={editingId ? "sn-form-layout has-activity" : "sn-form-layout"}>
-            <form id="record-form" className="panel sn-form" noValidate onSubmit={onSubmit}>
-              {sections.length > 1 ? (
-                <div className="sn-section-tabs" role="tablist">
-                  {sections.map((section, index) => (
-                    <button
-                      key={section.name}
-                      type="button"
-                      role="tab"
-                      aria-selected={index === activeSection}
-                      className={index === activeSection ? "is-active" : undefined}
-                      onClick={() => setActiveSection(index)}
-                    >
-                      {section.name}
-                    </button>
-                  ))}
+                <div className="zoho-record-side">
+                  <ActivityStream entries={history} labels={fieldLabels} />
                 </div>
               ) : null}
-              {sections.map((section, index) => (
-                <fieldset className="mb-3" key={section.name} hidden={index !== activeSection}>
-                  {sections.length === 1 ? <legend className="h6">{section.name}</legend> : null}
-                  <div className="row g-3">
-                    {section.fields.map((name) => {
-                      const field = table.fields.find((item) => item.name === name);
-                      if (!field || !showWorkNotes(field) || fieldHidden(field.name)) {
-                        return null;
-                      }
-                      return (
-                        <div className={field.type === "JOURNAL" ? "col-12" : "col-md-6"} key={field.name}>
-                          {renderField(field)}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              ))}
-              <div className="sn-form-footer">
-                {editingId ? (
-                  <>
-                    <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving} onClick={() => void save(true)}>Save</button>
-                    <button className="btn btn-accent btn-sm" type="submit" disabled={saving}>Update</button>
-                  </>
-                ) : (
-                  <button className="btn btn-accent btn-sm" type="submit" disabled={saving}>Submit</button>
-                )}
-              </div>
-            </form>
-            {editingId ? <ActivityStream entries={history} labels={fieldLabels} /> : null}
-          </div>
-          {editingId && tabs.length > 0 ? (
-            <section className="sn-related">
-              <div className="sn-related-tabs" role="tablist">
-                {tabs.map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab.key === currentTab}
-                    className={tab.key === currentTab ? "is-active" : undefined}
-                    onClick={() => setActiveTab(tab.key)}
-                  >
-                    {tab.label} <span className="sn-count">{tab.count}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="sn-related-body">
-                {relatedRows.filter((related) => `related:${related.label}` === currentTab).map((related) => (
-                  <div className="record-table" key={related.label}>
-                    {related.records.length === 0 ? <p className="text-secondary p-3 mb-0">No records to display</p> : (
-                      <table className="table mb-0">
-                        <thead>
-                          <tr>{related.columns.map((column) => <th key={column.name}>{column.label}</th>)}</tr>
-                        </thead>
-                        <tbody>
-                          {related.records.map((record) => (
-                            <tr key={record.id}>
-                              {related.columns.map((column) => <td key={column.name}>{record.values[column.name]}</td>)}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                ))}
-                {currentTab === "files" ? (
-                  <div className="p-3">
-                    <input
-                      className="form-control"
-                      type="file"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = "";
-                        if (!file || !editingId) {
-                          return;
-                        }
-                        uploadAttachment(table.id, editingId, file)
-                          .then((saved) => setAttachments((current) => [...current, saved]))
-                          .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to attach the file"));
-                      }}
-                    />
-                    <ul className="mt-3 mb-0">
-                      {attachments.map((file) => (
-                        <li key={file.id}>
-                          <a href={`/api/tables/${table.id}/records/${editingId}/attachments/${file.id}`}>{file.fileName}</a>
-                          {" "}
-                          <button
-                            className="btn btn-link btn-sm p-0 align-baseline"
-                            type="button"
-                            onClick={() => {
-                              if (!editingId || !window.confirm(`Remove ${file.fileName}?`)) {
-                                return;
-                              }
-                              deleteAttachment(table.id, editingId, file.id)
-                                .then(() => setAttachments((current) => current.filter((item) => item.id !== file.id)))
-                                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to remove the file"));
-                            }}
-                          >
-                            Remove
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {currentTab === "clocks" ? (
-                  <ul className="p-3 mb-0">
-                    {clocks.map((clock) => (
-                      <li key={clock.name}>
-                        <strong>{clock.name}</strong>
-                        {clock.breachedAt ? ` breached ${new Date(clock.breachedAt).toLocaleString()}` : clock.pausedAt ? " paused" : ` running, due ${new Date(clock.breachAt).toLocaleString()}`}
-                      </li>
+              {editingId && tabs.length > 0 ? (
+                <section className="sn-related zoho-related">
+                  <div className="sn-related-tabs" role="tablist">
+                    {tabs.map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab.key === currentTab}
+                        className={tab.key === currentTab ? "is-active" : undefined}
+                        onClick={() => setActiveTab(tab.key)}
+                      >
+                        {tab.label} <span className="sn-count">{tab.count}</span>
+                      </button>
                     ))}
-                  </ul>
-                ) : null}
-              </div>
-            </section>
+                  </div>
+                  <div className="sn-related-body">
+                    {relatedRows.filter((related) => `related:${related.label}` === currentTab).map((related) => (
+                      <div className="record-table" key={related.label}>
+                        {related.records.length === 0 ? <p className="text-secondary p-3 mb-0">No records to display</p> : (
+                          <table className="table mb-0">
+                            <thead>
+                              <tr>{related.columns.map((column) => <th key={column.name}>{column.label}</th>)}</tr>
+                            </thead>
+                            <tbody>
+                              {related.records.map((record) => (
+                                <tr key={record.id}>
+                                  {related.columns.map((column) => <td key={column.name}>{record.values[column.name]}</td>)}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                      </div>
+                    ))}
+                    {currentTab === "files" ? (
+                      <div className="p-3">
+                        <input
+                          className="form-control"
+                          type="file"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            if (!file || !editingId) {
+                              return;
+                            }
+                            uploadAttachment(table.id, editingId, file)
+                              .then((saved) => setAttachments((current) => [...current, saved]))
+                              .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to attach the file"));
+                          }}
+                        />
+                        <ul className="mt-3 mb-0">
+                          {attachments.map((file) => (
+                            <li key={file.id}>
+                              <a href={`/api/tables/${table.id}/records/${editingId}/attachments/${file.id}`}>{file.fileName}</a>
+                              {" "}
+                              <button
+                                className="btn btn-link btn-sm p-0 align-baseline"
+                                type="button"
+                                onClick={() => {
+                                  if (!editingId || !window.confirm(`Remove ${file.fileName}?`)) {
+                                    return;
+                                  }
+                                  deleteAttachment(table.id, editingId, file.id)
+                                    .then(() => setAttachments((current) => current.filter((item) => item.id !== file.id)))
+                                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to remove the file"));
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {currentTab === "clocks" ? (
+                      <ul className="p-3 mb-0">
+                        {clocks.map((clock) => (
+                          <li key={clock.name}>
+                            <strong>{clock.name}</strong>
+                            {clock.breachedAt ? ` breached ${new Date(clock.breachedAt).toLocaleString()}` : clock.pausedAt ? " paused" : ` running, due ${new Date(clock.breachAt).toLocaleString()}`}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </section>
+              ) : null}
+            </>
+          )}
+        >
+          {sections.length > 1 ? (
+            <div className="sn-section-tabs zoho-section-tabs" role="tablist">
+              {sections.map((section, index) => (
+                <button
+                  key={section.name}
+                  type="button"
+                  role="tab"
+                  aria-selected={index === activeSection}
+                  className={index === activeSection ? "is-active" : undefined}
+                  onClick={() => setActiveSection(index)}
+                >
+                  {section.name}
+                </button>
+              ))}
+            </div>
           ) : null}
-        </>
+          {sections.map((section, index) => (
+            <div key={section.name} hidden={index !== activeSection}>
+              <RecordFormSection title={section.name}>
+                {section.fields.map((name) => {
+                  const field = table.fields.find((item) => item.name === name);
+                  if (!field || !showWorkNotes(field) || fieldHidden(field.name)) {
+                    return null;
+                  }
+                  return (
+                    <div className={`zoho-create-col ${field.type === "JOURNAL" ? "span-2" : ""}`} key={field.name}>
+                      {renderField(field)}
+                    </div>
+                  );
+                })}
+              </RecordFormSection>
+            </div>
+          ))}
+        </RecordFormShell>
       ) : null}
       {table && !creating && !editingId ? (
         <>
@@ -676,14 +734,10 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
             cell={cell}
             initialSort={sortState}
             canDelete={admin}
-            onNew={() => {
-              setCreating(true);
-              setEditingId(null);
-              setValues(emptyValues(table));
-              setActiveSection(0);
-            }}
+            onNew={startCreate}
             onOpen={(record) => openRecord(record.id)}
             onDelete={removeRecords}
+            onCustomizeList={admin ? () => setLayoutOpen(true) : undefined}
             tools={designing && admin ? (
               <button
                 className="btn btn-outline-secondary btn-sm"
@@ -707,7 +761,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
             ) : null}
           />
           {designing && admin ? <AccessRulesEditor tableId={table.id} fields={table.fields} /> : null}
-          {designing && admin && form && listLayout ? (
+          {designing && admin && form && listLayout && !layoutOpen ? (
             <div className="mb-4">
               <TableLayoutEditor
                 table={table}
@@ -842,6 +896,88 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
               ) : null}
             </form>
           ) : null}
+          {designing && admin && table ? (
+            <form
+              className="panel mb-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSaving(true);
+                setError(null);
+                void createClientScript(table.id, {
+                  name: scriptName.trim(),
+                  whenType: scriptWhen,
+                  fieldName: scriptWhen === "ON_CHANGE" ? scriptField : undefined,
+                  script: scriptBody,
+                  active: true,
+                })
+                  .then((created) => {
+                    setClientScripts((current) => [...current, created]);
+                    setScriptName("");
+                  })
+                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to save the script"))
+                  .finally(() => setSaving(false));
+              }}
+            >
+              <h2 className="h5">Client script</h2>
+              <p className="text-secondary">
+                Runs in the browser with <code>g_form</code> only: getValue, setValue, addErrorMessage, clearMessages, isNewRecord.
+                On change scripts receive <code>control</code> as the field name. On submit may <code>return false</code> to cancel.
+              </p>
+              <div className="row g-3">
+                <div className="col-md-4">
+                  <label className="form-label" htmlFor="script-name">Name</label>
+                  <input id="script-name" className="form-control" value={scriptName} onChange={(event) => setScriptName(event.target.value)} required />
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label" htmlFor="script-when">When</label>
+                  <select id="script-when" className="form-select" value={scriptWhen} onChange={(event) => setScriptWhen(event.target.value as ClientScriptWhen)}>
+                    <option value="ON_LOAD">On load</option>
+                    <option value="ON_CHANGE">On change</option>
+                    <option value="ON_SUBMIT">On submit</option>
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label" htmlFor="script-field">Field</label>
+                  <select
+                    id="script-field"
+                    className="form-select"
+                    value={scriptField}
+                    onChange={(event) => setScriptField(event.target.value)}
+                    disabled={scriptWhen !== "ON_CHANGE"}
+                    required={scriptWhen === "ON_CHANGE"}
+                  >
+                    <option value="">Choose a field</option>
+                    {table.fields.filter((field) => field.type !== "JOURNAL").map((field) => (
+                      <option key={field.name} value={field.name}>{field.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="mt-3">
+                <label className="form-label" htmlFor="script-body">Script</label>
+                <textarea
+                  id="script-body"
+                  className="form-control font-monospace"
+                  rows={6}
+                  value={scriptBody}
+                  onChange={(event) => setScriptBody(event.target.value)}
+                  required
+                />
+              </div>
+              <button className="btn btn-accent mt-3" type="submit" disabled={saving}>Save script</button>
+              {clientScripts.length > 0 ? (
+                <ul className="mt-3 mb-0">
+                  {clientScripts.map((script) => {
+                    const fieldLabel = script.fieldName
+                      ? (table.fields.find((field) => field.name === script.fieldName)?.label ?? script.fieldName)
+                      : null;
+                    const whenLabel = script.whenType === "ON_LOAD" ? "on load" : script.whenType === "ON_SUBMIT" ? "on submit" : `on change of ${fieldLabel}`;
+                    return <li key={script.id}>{script.name} ({whenLabel}){script.active ? "" : " — inactive"}</li>;
+                  })}
+                </ul>
+              ) : null}
+            </form>
+          ) : null}
           {designing && admin ? (
             <form className="panel" onSubmit={onAddField}>
               <h2 className="h5">Add a field</h2>
@@ -896,6 +1032,41 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         </>
       ) : null}
       {table ? null : <Link className="back-link" to={designing ? "/tables" : "/home"}>{designing ? "All tables" : "Work home"}</Link>}
+      {layoutOpen && table && form && listLayout && admin ? (
+        <div className="layout-modal-backdrop" role="dialog" aria-modal="true" aria-label="Customize form and list layout">
+          <div className="layout-modal">
+            <div className="layout-modal-head">
+              <div>
+                <h2 className="h5 mb-1">Customize {table.label}</h2>
+                <p className="text-secondary mb-0">Form sections, list columns, sort, and related lists — same idea as CRM page layout.</p>
+              </div>
+              <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setLayoutOpen(false)}>Close</button>
+            </div>
+            <div className="layout-modal-body">
+              <TableLayoutEditor
+                table={table}
+                tables={tables}
+                form={form}
+                list={listLayout}
+                related={relatedLists}
+                onSaved={async () => {
+                  const [loadedForm, loadedList, loadedRelated, loadedRecords] = await Promise.all([
+                    fetchForm(table.id),
+                    fetchListLayout(table.id),
+                    fetchRelatedLists(table.id),
+                    fetchRecords(table.id),
+                  ]);
+                  setForm(loadedForm);
+                  setListLayout(loadedList);
+                  setRelatedLists(loadedRelated);
+                  setRecords(loadedRecords);
+                  setLayoutOpen(false);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

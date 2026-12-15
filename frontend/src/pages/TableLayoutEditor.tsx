@@ -104,13 +104,18 @@ export function TableLayoutEditor({
   }
 
   return (
-    <form className="panel" onSubmit={onSubmit}>
-      <h2 className="h5">Form, list, and related lists</h2>
-      <p className="text-secondary">The record screen is built from this arrangement.</p>
+    <form className="panel layout-config-shell" onSubmit={onSubmit}>
+      <div className="layout-config-head">
+        <div>
+          <h2 className="h5 mb-1">Form, list & related lists</h2>
+          <p className="text-secondary mb-0">Configure create/update form sections, list columns, and related tabs — same idea as CRM list/record layout.</p>
+        </div>
+        <button className="btn btn-accent" type="submit" disabled={saving}>{saving ? "Saving…" : "Save layout"}</button>
+      </div>
       {error ? <div className="alert alert-danger">{error}</div> : null}
-      <h3 className="h6 mt-3">Form sections</h3>
+      <h3 className="layout-config-title">Form sections</h3>
       {sections.map((section, sectionIndex) => (
-        <div className="border rounded p-3 mb-3" key={section.key}>
+        <div className="layout-config-card" key={section.key}>
           <div className="row g-2 align-items-end">
             <div className="col-md-6">
               <label className="form-label" htmlFor={`section-${section.key}`}>Section</label>
@@ -160,10 +165,11 @@ export function TableLayoutEditor({
         Add section
       </button>
 
-      <h3 className="h6 mt-4">List</h3>
-      <ul className="mb-2">
+      <h3 className="layout-config-title">List view columns</h3>
+      <p className="text-secondary small">Order and visibility for the table list. Sort and default filter apply when the list opens.</p>
+      <ul className="layout-config-list mb-2">
         {columns.map((name, index) => (
-          <li className="d-flex gap-2 align-items-center mb-2" key={name}>
+          <li className="layout-config-row" key={name}>
             <span className="flex-grow-1">{byName.get(name)?.label ?? name}</span>
             <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setColumns((current) => move(current, index, -1))}>Up</button>
             <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => setColumns((current) => move(current, index, 1))}>Down</button>
@@ -218,7 +224,7 @@ export function TableLayoutEditor({
         </div>
       </div>
 
-      <h3 className="h6 mt-4">Related lists</h3>
+      <h3 className="layout-config-title">Related lists</h3>
       {lists.map((item) => (
         <div className="row g-2 mb-2" key={item.key}>
           <div className="col-md-3">
@@ -248,7 +254,7 @@ export function TableLayoutEditor({
       <button className="btn btn-outline-secondary" type="button" onClick={() => setLists((current) => [...current, { key: crypto.randomUUID(), label: "", relatedTableId: "", referenceField: "" }])}>
         Add related list
       </button>
-      <div className="mt-3">
+      <div className="layout-config-footer">
         <button className="btn btn-accent" type="submit" disabled={saving}>{saving ? "Saving…" : "Save layout"}</button>
       </div>
     </form>

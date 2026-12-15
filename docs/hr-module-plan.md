@@ -4,7 +4,7 @@ Kernel slices 1–7 are done. This plan deepens **HR Service Delivery (HRSD)** s
 
 **Principle:** ship configuration in the `HRSD` package (tables, catalog, flows, templates, groups, knowledge). Prefer package versions over new Java per feature. Legacy `/api/hr` stays only for old instances; new work uses dictionary tables + record API + Employee Center.
 
-**Out of scope until asked:** payroll engines, full HRIS sync connectors, e-sign vendors, Stripe, client scripts (B8), full SAML.
+**Out of scope until asked:** Stripe, full SAML. Payroll and e-sign are Phase 6 programs — see [payroll-plan.md](payroll-plan.md) and [esign-plan.md](esign-plan.md). Client scripts (parity B8 / CS-1) shipped separately.
 
 One slice at a time. Say **proceed**, that slice is built, then we stop.
 
@@ -117,8 +117,10 @@ These are **not** part of HR-1–HR-14 day-one OOTB. Each is its own multi-slice
 | HR-12 PDF / print | Done (print-ready HTML + Print on HRSD / My HR) |
 | HR-13 Extension docs | Done (`docs/hr-customize.md`) |
 | HR-14 Retire dual path | Done (`docs/hr-legacy-api.md` — package path preferred) |
-| Phase 6 — HRIS connectors | Active — see [hris-connectors-plan.md](hris-connectors-plan.md) (HRC-1…) |
-| Phase 6 — Journey Designer / E-sign / Payroll | Planned — start only when named |
+| Phase 6 — HRIS connectors | Done — see [hris-connectors-plan.md](hris-connectors-plan.md) (**HRC-1…HRC-4**) |
+| Phase 6 — Journey Designer | Done — see [journey-designer-plan.md](journey-designer-plan.md) (**JD-1…JD-4**) |
+| Phase 6 — E-sign | Done through ES-3 — see [esign-plan.md](esign-plan.md) (**ES-1…ES-3** Done) |
+| Phase 6 — Payroll | Done through PAY-3 — see [payroll-plan.md](payroll-plan.md) (**PAY-1…PAY-3** Done) |
 
 ---
 

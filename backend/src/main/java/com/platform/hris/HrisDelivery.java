@@ -14,27 +14,79 @@ public final class HrisDelivery {
 	}
 
 	public static PublishPackageRequest first() {
-		return new PublishPackageRequest(
-				"HRIS",
-				"HRIS connectors",
+		return pack(
 				"Sync people and jobs from an external HRIS.",
-				List.of(connector(), fieldMap(), personLink(), conflict()),
-				List.of(),
-				List.of(),
-				List.of(),
-				List.of(),
-				List.of(),
-				List.of(),
 				List.of(
-						defaultStatus(),
-						defaultProvider(),
-						defaultPublishedMap(),
-						defaultConflictStatus()
-				)
+						new PublishPackageRequest.RelatedSpec("Field maps", "HRIS field map", "Connector"),
+						new PublishPackageRequest.RelatedSpec("Conflicts", "HRIS sync conflict", "Connector")
+				),
+				false
 		);
 	}
 
-	private static PublishPackageRequest.TableSpec connector() {
+	public static PublishPackageRequest second() {
+		return pack(
+				"Scheduled and manual pull creates an HRIS sync run from connector Base URL JSON.",
+				List.of(
+						new PublishPackageRequest.RelatedSpec("Field maps", "HRIS field map", "Connector"),
+						new PublishPackageRequest.RelatedSpec("Conflicts", "HRIS sync conflict", "Connector"),
+						new PublishPackageRequest.RelatedSpec("Sync runs", "HRIS sync run", "Connector")
+				),
+				true
+		);
+	}
+
+	public static PublishPackageRequest third() {
+		return pack(
+				"Named Workday, SAP, and SuccessFactors adapter shells with connector auth fields.",
+				List.of(
+						new PublishPackageRequest.RelatedSpec("Field maps", "HRIS field map", "Connector"),
+						new PublishPackageRequest.RelatedSpec("Conflicts", "HRIS sync conflict", "Connector"),
+						new PublishPackageRequest.RelatedSpec("Sync runs", "HRIS sync run", "Connector")
+				),
+				true
+		);
+	}
+
+	private static PublishPackageRequest pack(
+			String description,
+			List<PublishPackageRequest.RelatedSpec> connectorRelated,
+			boolean withSyncRun
+	) {
+		List<PublishPackageRequest.TableSpec> tables = new java.util.ArrayList<>(List.of(
+				connector(connectorRelated),
+				fieldMap(),
+				personLink(),
+				conflict()
+		));
+		if (withSyncRun) {
+			tables.add(syncRun());
+		}
+		List<PublishPackageRequest.BusinessRuleSpec> rules = new java.util.ArrayList<>(List.of(
+				defaultStatus(),
+				defaultProvider(),
+				defaultPublishedMap(),
+				defaultConflictStatus()
+		));
+		if (withSyncRun) {
+			rules.add(defaultSyncStatus());
+		}
+		return new PublishPackageRequest(
+				"HRIS",
+				"HRIS connectors",
+				description,
+				tables,
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				rules
+		);
+	}
+
+	private static PublishPackageRequest.TableSpec connector(List<PublishPackageRequest.RelatedSpec> related) {
 		return new PublishPackageRequest.TableSpec(
 				"HRIS connector",
 				false,
@@ -45,23 +97,23 @@ public final class HrisDelivery {
 						choice("Provider", true, List.of("Stub", "Workday", "SAP", "SuccessFactors")),
 						choice("Status", true, List.of("Running", "Paused")),
 						text("Base URL", false),
+						text("Client id", false),
+						text("Client secret", false),
+						text("Tenant", false),
 						text("Notes", false)
 				),
 				List.of(new PublishPackageRequest.SectionSpec(
 						"Connector",
-						List.of("Name", "Provider", "Status", "Base URL", "Notes")
+						List.of("Name", "Provider", "Status", "Base URL", "Client id", "Client secret", "Tenant", "Notes")
 				)),
-				new PublishPackageRequest.ListSpec(List.of("Name", "Provider", "Status"), "Name", "ASC"),
+				new PublishPackageRequest.ListSpec(List.of("Name", "Provider", "Status", "Tenant"), "Name", "ASC"),
 				List.of(
 						allow(AccessOperation.READ, "ADMIN"),
 						allow(AccessOperation.CREATE, "ADMIN"),
 						allow(AccessOperation.WRITE, "ADMIN"),
 						allow(AccessOperation.READ, "HR_AGENT")
 				),
-				List.of(
-						new PublishPackageRequest.RelatedSpec("Field maps", "HRIS field map", "Connector"),
-						new PublishPackageRequest.RelatedSpec("Conflicts", "HRIS sync conflict", "Connector")
-				)
+				related
 		);
 	}
 
@@ -206,6 +258,51 @@ public final class HrisDelivery {
 				"",
 				"Status",
 				"Open",
+				null,
+				null
+		);
+	}
+
+	private static PublishPackageRequest.TableSpec syncRun() {
+		return new PublishPackageRequest.TableSpec(
+				"HRIS sync run",
+				false,
+				null,
+				"HRIS",
+				List.of(
+						reference("Connector", "HRIS connector"),
+						choice("Status", true, List.of("Running", "Succeeded", "Failed")),
+						text("Started at", false),
+						text("Finished at", false),
+						number("Created", false),
+						number("Updated", false),
+						number("Conflicts", false),
+						text("Detail", false),
+						text("Short description", false)
+				),
+				List.of(new PublishPackageRequest.SectionSpec(
+						"Run",
+						List.of("Connector", "Status", "Started at", "Finished at", "Created", "Updated", "Conflicts", "Detail", "Short description")
+				)),
+				new PublishPackageRequest.ListSpec(List.of("Short description", "Status", "Created", "Updated", "Conflicts", "Started at"), "Started at", "DESC"),
+				List.of(
+						allow(AccessOperation.READ, "ADMIN"),
+						allow(AccessOperation.CREATE, "ADMIN"),
+						allow(AccessOperation.WRITE, "ADMIN"),
+						allow(AccessOperation.READ, "HR_AGENT")
+				),
+				List.of()
+		);
+	}
+
+	private static PublishPackageRequest.BusinessRuleSpec defaultSyncStatus() {
+		return new PublishPackageRequest.BusinessRuleSpec(
+				"Default HRIS sync run status",
+				"HRIS sync run",
+				"Status",
+				"",
+				"Status",
+				"Running",
 				null,
 				null
 		);

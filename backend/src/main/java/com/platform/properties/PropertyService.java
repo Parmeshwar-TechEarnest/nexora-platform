@@ -20,6 +20,10 @@ public class PropertyService {
 	public static final String MAIL_FROM = "mail.from";
 	public static final String MAIL_ENABLED = "mail.enabled";
 	public static final String INTEGRATION_ADDRESS = "integration.address";
+	public static final String ESIGN_PROVIDER = "esign.provider";
+	public static final String ESIGN_DOCUSIGN_ACCOUNT_ID = "esign.docusign.account.id";
+	public static final String ESIGN_DOCUSIGN_BASE_URL = "esign.docusign.base.url";
+	public static final String ESIGN_DOCUSIGN_INTEGRATION_KEY = "esign.docusign.integration.key";
 
 	private final SystemPropertyRepository repository;
 	private final String defaultFrom;
@@ -37,6 +41,10 @@ public class PropertyService {
 		putDefault(instance.getId(), MAIL_FROM, defaultFrom, "Address notifications are sent from");
 		putDefault(instance.getId(), MAIL_ENABLED, "true", "Send notification email when mail is configured");
 		putDefault(instance.getId(), INTEGRATION_ADDRESS, "", "Address that receives a call after a record is saved");
+		putDefault(instance.getId(), ESIGN_PROVIDER, "Stub", "Active e-sign provider: Stub or DocuSign");
+		putDefault(instance.getId(), ESIGN_DOCUSIGN_ACCOUNT_ID, "", "DocuSign account id (adapter shell)");
+		putDefault(instance.getId(), ESIGN_DOCUSIGN_BASE_URL, "https://demo.docusign.net", "DocuSign REST base URL");
+		putDefault(instance.getId(), ESIGN_DOCUSIGN_INTEGRATION_KEY, "", "DocuSign integration key (stored; OAuth not wired yet)");
 	}
 
 	@Transactional(readOnly = true)
@@ -81,6 +89,15 @@ public class PropertyService {
 		repository.save(property);
 	}
 
+	@Transactional
+	public void applyIfAbsent(UUID instanceId, String name, String value, String description) {
+		String normalized = normalize(name);
+		if (repository.findByInstanceIdAndName(instanceId, normalized).isPresent()) {
+			return;
+		}
+		apply(instanceId, normalized, value, description);
+	}
+
 	@Transactional(readOnly = true)
 	public String value(UUID instanceId, String name, String fallback) {
 		return repository.findByInstanceIdAndName(instanceId, name).map(SystemProperty::getValue).orElse(fallback);
@@ -92,7 +109,10 @@ public class PropertyService {
 	}
 
 	private void checkAddress(String name, String value) {
-		if (INTEGRATION_ADDRESS.equals(name) && value != null && !value.isBlank()) {
+		if (value == null || value.isBlank()) {
+			return;
+		}
+		if (INTEGRATION_ADDRESS.equals(name) || ESIGN_DOCUSIGN_BASE_URL.equals(name)) {
 			com.platform.integration.OutboundService.requireHttp(value);
 		}
 	}

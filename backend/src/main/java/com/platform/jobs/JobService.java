@@ -5,6 +5,7 @@ import com.platform.domain.ScheduledJob;
 import com.platform.domain.ScheduledJobRepository;
 import com.platform.domain.ScheduledJobRun;
 import com.platform.domain.ScheduledJobRunRepository;
+import com.platform.hris.HrisPullService;
 import com.platform.properties.PropertyService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,16 +28,24 @@ public class JobService {
 	private static final String EVERY_MINUTES = "EVERY_MINUTES";
 	private static final String RECORD_RUN = "RECORD_RUN";
 	private static final String WRITE_PROPERTY = "WRITE_PROPERTY";
+	private static final String HRIS_PULL = "HRIS_PULL";
 	private static final int HISTORY_LIMIT = 20;
 
 	private final ScheduledJobRepository jobs;
 	private final ScheduledJobRunRepository runs;
 	private final PropertyService propertyService;
+	private final HrisPullService hrisPullService;
 
-	public JobService(ScheduledJobRepository jobs, ScheduledJobRunRepository runs, PropertyService propertyService) {
+	public JobService(
+			ScheduledJobRepository jobs,
+			ScheduledJobRunRepository runs,
+			PropertyService propertyService,
+			HrisPullService hrisPullService
+	) {
 		this.jobs = jobs;
 		this.runs = runs;
 		this.propertyService = propertyService;
+		this.hrisPullService = hrisPullService;
 	}
 
 	@Transactional(readOnly = true)
@@ -89,6 +98,15 @@ public class JobService {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A property name uses lowercase letters, digits, and dots");
 			}
 			actionDetail = actionDetail.toLowerCase(Locale.ROOT);
+		} else if (HRIS_PULL.equals(action)) {
+			if (actionDetail.isBlank()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter the HRIS connector id for the pull");
+			}
+			try {
+				actionDetail = UUID.fromString(actionDetail).toString();
+			} catch (IllegalArgumentException failure) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter the HRIS connector id for the pull");
+			}
 		} else {
 			actionDetail = "";
 		}
@@ -181,6 +199,13 @@ public class JobService {
 			propertyService.apply(job.getInstanceId(), property, value, "Updated by a scheduled job");
 			return "Wrote " + property + " = " + value;
 		}
+		if (HRIS_PULL.equals(action)) {
+			String connector = job.getActionDetail() == null ? "" : job.getActionDetail().trim();
+			if (connector.isBlank()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter the HRIS connector id for the pull");
+			}
+			return hrisPullService.pullForJob(job.getInstanceId(), UUID.fromString(connector));
+		}
 		return "Recorded the run";
 	}
 
@@ -194,7 +219,7 @@ public class JobService {
 
 	private String normalizeAction(String value) {
 		String action = value == null || value.isBlank() ? RECORD_RUN : value.trim().toUpperCase(Locale.ROOT);
-		if (!RECORD_RUN.equals(action) && !WRITE_PROPERTY.equals(action)) {
+		if (!RECORD_RUN.equals(action) && !WRITE_PROPERTY.equals(action) && !HRIS_PULL.equals(action)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose an action");
 		}
 		return action;
