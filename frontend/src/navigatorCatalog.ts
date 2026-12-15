@@ -101,6 +101,7 @@ export function buildNavigatorSections(
         { label: "Tables", to: "/tables", keywords: ["tables", "dictionary"] },
         { label: "Create New", to: "/tables/new", keywords: ["create", "table"] },
         { label: "Service Catalog", to: "/studio/catalog", keywords: ["catalog", "categories", "topics", "availability"] },
+        { label: "Knowledge", to: "/studio/knowledge", keywords: ["knowledge", "kb", "articles", "categories"] },
       ],
     });
   }

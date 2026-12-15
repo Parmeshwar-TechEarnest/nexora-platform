@@ -28,6 +28,7 @@ import { JobsPage } from "./pages/JobsPage";
 import { IntegrationPage } from "./pages/IntegrationPage";
 import { ApiKeysPage } from "./pages/ApiKeysPage";
 import { CatalogStudioPage } from "./pages/CatalogStudioPage";
+import { KnowledgeStudioPage } from "./pages/KnowledgeStudioPage";
 import { StudioHomePage } from "./pages/StudioHomePage";
 import { TableBuilderPage } from "./pages/TableBuilderPage";
 import { TablePage } from "./pages/TablePage";
@@ -87,6 +88,7 @@ export default function App() {
           <Route path="/admin/journeys" element={<JourneyDesignerPage />} />
           <Route path="/studio" element={<StudioHomePage />} />
           <Route path="/studio/catalog" element={<CatalogStudioPage />} />
+          <Route path="/studio/knowledge" element={<KnowledgeStudioPage />} />
           <Route path="/portal" element={<PortalPage />} />
           <Route path="/apps/hrsd" element={<HrsdPage />} />
           <Route path="/apps/payroll" element={<PayrollPage />} />

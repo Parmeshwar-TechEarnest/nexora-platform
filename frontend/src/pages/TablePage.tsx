@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { addFields, createClientScript, createUiPolicy, deleteAttachment, deleteFormTemplate, deleteRecord, fetchAssignees, fetchAttachments, fetchClientScripts, fetchClocks, fetchForm, fetchFormTemplates, fetchGroups, fetchHistory, fetchListLayout, fetchRecord, fetchRecords, fetchRelatedLists, fetchRelatedRecords, fetchTable, fetchTables, fetchUiPolicies, saveFormTemplate, saveRecord, uploadAttachment } from "../api";
-import type { Assignee, AttachmentInfo, AuditEntry, ClientScript, ClientScriptWhen, DataRecord, DataTable, FieldDefinition, FieldType, FormLayout, FormTemplate, Group, JournalKind, ListLayout, RelatedListDefinition, RelatedRecords, SlaClock, TableSummary, UiPolicy, UiPolicyCondition } from "../api";
+import { addFields, attachTaskKnowledge, createClientScript, createUiPolicy, deleteAttachment, deleteFormTemplate, deleteRecord, detachTaskKnowledge, fetchAssignees, fetchAttachments, fetchClientScripts, fetchClocks, fetchForm, fetchFormTemplates, fetchGroups, fetchHistory, fetchListLayout, fetchRecord, fetchRecords, fetchRelatedLists, fetchRelatedRecords, fetchTable, fetchTables, fetchTaskKnowledge, fetchUiPolicies, saveFormTemplate, saveRecord, searchKnowledge, uploadAttachment } from "../api";
+import type { Assignee, AttachmentInfo, AuditEntry, ClientScript, ClientScriptWhen, DataRecord, DataTable, FieldDefinition, FieldType, FormLayout, FormTemplate, Group, JournalKind, KnowledgeSearchHit, ListLayout, RelatedListDefinition, RelatedRecords, SlaClock, TableSummary, TaskKnowledgeLink, UiPolicy, UiPolicyCondition } from "../api";
 import { useAuth } from "../auth";
 import { runOnChange, runOnLoad, runOnSubmit } from "../clientScripts";
 import type { GFormApi } from "../clientScripts";
@@ -43,6 +43,10 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [history, setHistory] = useState<AuditEntry[]>([]);
   const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
+  const [taskKnowledge, setTaskKnowledge] = useState<TaskKnowledgeLink[]>([]);
+  const [knowledgeQuery, setKnowledgeQuery] = useState("");
+  const [knowledgeHits, setKnowledgeHits] = useState<KnowledgeSearchHit[]>([]);
+  const [knowledgeBusy, setKnowledgeBusy] = useState(false);
   const [clocks, setClocks] = useState<SlaClock[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -144,6 +148,9 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
       setRelatedRows([]);
       setHistory([]);
       setAttachments([]);
+      setTaskKnowledge([]);
+      setKnowledgeHits([]);
+      setKnowledgeQuery("");
       setClocks([]);
       return;
     }
@@ -153,7 +160,12 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     fetchHistory(tableId, editingId).then(setHistory).catch(() => setHistory([]));
     fetchAttachments(tableId, editingId).then(setAttachments).catch(() => setAttachments([]));
     fetchClocks(tableId, editingId).then(setClocks).catch(() => setClocks([]));
-  }, [editingId, tableId, relatedLists, refresh]);
+    if (table?.extendsTask) {
+      fetchTaskKnowledge(tableId, editingId).then(setTaskKnowledge).catch(() => setTaskKnowledge([]));
+    } else {
+      setTaskKnowledge([]);
+    }
+  }, [editingId, tableId, relatedLists, refresh, table?.extendsTask]);
 
   useEffect(() => {
     const target = searchParams.get("open");
@@ -748,6 +760,9 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         }))
       : []),
     ...(editingId ? [{ key: "files", label: "Attachments", count: attachments.length, kind: "files" as const, sectionIndex: -1 }] : []),
+    ...(editingId && table?.extendsTask
+      ? [{ key: "knowledge", label: "Knowledge", count: taskKnowledge.length, kind: "knowledge" as const, sectionIndex: -1 }]
+      : []),
     ...(editingId && clocks.length > 0
       ? [{ key: "clocks", label: "SLA clocks", count: clocks.length, kind: "clocks" as const, sectionIndex: -1 }]
       : []),
@@ -756,7 +771,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     ? activeTab
     : (workspaceTabs[0]?.key ?? "section:0");
   const activeWorkspace = workspaceTabs.find((tab) => tab.key === currentTab) ?? workspaceTabs[0] ?? null;
-  const showWorkspaceTabs = workspaceTabs.length > 1 || Boolean(editingId && (relatedRows.length > 0 || attachments.length > 0 || clocks.length > 0));
+  const showWorkspaceTabs = workspaceTabs.length > 1 || Boolean(editingId && (relatedRows.length > 0 || attachments.length > 0 || taskKnowledge.length > 0 || clocks.length > 0 || table?.extendsTask));
   const visibleColumns = table ? listColumns(table, listLayout) : [];
 
   return (
@@ -1008,6 +1023,123 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
                   ))}
                 </ul>
                 {attachments.length === 0 ? <p className="text-secondary mt-3 mb-0">No attachments yet.</p> : null}
+              </div>
+            ) : null}
+
+            {activeWorkspace?.kind === "knowledge" ? (
+              <div className="form-related-panel p-3" data-form-knowledge-panel="true">
+                <h3 className="h6">Related articles</h3>
+                {taskKnowledge.length === 0 ? (
+                  <p className="text-secondary">No knowledge articles attached yet.</p>
+                ) : (
+                  <ul className="mb-3" data-task-knowledge-links="true">
+                    {taskKnowledge.map((link) => (
+                      <li key={link.id}>
+                        <strong>{link.number}</strong> · {link.title}
+                        {link.knowledgeBaseName ? <span className="text-secondary"> · {link.knowledgeBaseName}</span> : null}
+                        {" "}
+                        <button
+                          className="btn btn-link btn-sm p-0 align-baseline"
+                          type="button"
+                          disabled={knowledgeBusy}
+                          onClick={() => {
+                            if (!window.confirm(`Remove ${link.number}?`)) {
+                              return;
+                            }
+                            setKnowledgeBusy(true);
+                            detachTaskKnowledge(link.id)
+                              .then(() => setTaskKnowledge((current) => current.filter((row) => row.id !== link.id)))
+                              .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to remove the article"))
+                              .finally(() => setKnowledgeBusy(false));
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="d-flex flex-wrap gap-2 align-items-end mb-2">
+                  <div className="flex-grow-1" style={{ minWidth: 220 }}>
+                    <label className="form-label" htmlFor="task-knowledge-search">Search published knowledge</label>
+                    <input
+                      id="task-knowledge-search"
+                      className="form-control"
+                      value={knowledgeQuery}
+                      placeholder="Title or keyword"
+                      onChange={(event) => setKnowledgeQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          const q = knowledgeQuery.trim();
+                          if (!q) {
+                            setKnowledgeHits([]);
+                            return;
+                          }
+                          setKnowledgeBusy(true);
+                          searchKnowledge(q)
+                            .then(setKnowledgeHits)
+                            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to search knowledge"))
+                            .finally(() => setKnowledgeBusy(false));
+                        }
+                      }}
+                    />
+                  </div>
+                  <button
+                    className="btn btn-outline-secondary btn-sm"
+                    type="button"
+                    disabled={knowledgeBusy || !knowledgeQuery.trim()}
+                    onClick={() => {
+                      const q = knowledgeQuery.trim();
+                      if (!q) {
+                        setKnowledgeHits([]);
+                        return;
+                      }
+                      setKnowledgeBusy(true);
+                      searchKnowledge(q)
+                        .then(setKnowledgeHits)
+                        .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to search knowledge"))
+                        .finally(() => setKnowledgeBusy(false));
+                    }}
+                  >
+                    Search
+                  </button>
+                </div>
+                {knowledgeHits.length > 0 ? (
+                  <ul className="mb-0" data-task-knowledge-hits="true">
+                    {knowledgeHits.map((hit) => {
+                      const attached = taskKnowledge.some((link) => link.articleId === hit.id);
+                      return (
+                        <li key={hit.id}>
+                          <strong>{hit.number}</strong> · {hit.title}
+                          <span className="text-secondary"> · {hit.knowledgeBaseName}</span>
+                          {" "}
+                          <button
+                            className="btn btn-accent btn-sm"
+                            type="button"
+                            disabled={knowledgeBusy || attached || !editingId}
+                            onClick={() => {
+                              if (!editingId) {
+                                return;
+                              }
+                              setKnowledgeBusy(true);
+                              attachTaskKnowledge({ tableId: table.id, recordId: editingId, articleId: hit.id })
+                                .then((saved) => {
+                                  setTaskKnowledge((current) => [...current, saved]);
+                                  setError(null);
+                                })
+                                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to attach the article"))
+                                .finally(() => setKnowledgeBusy(false));
+                            }}
+                          >
+                            {attached ? "Attached" : "Attach"}
+                          </button>
+                          {hit.snippet ? <div className="text-secondary small">{hit.snippet}</div> : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
               </div>
             ) : null}
 

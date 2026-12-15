@@ -985,6 +985,252 @@ export function fetchJourneyRunOverlay(runId: string): Promise<JourneyRunOverlay
   return request(`/api/journeys/runs/${runId}`);
 }
 
+export type KnowledgeCategory = {
+  id: string;
+  name: string;
+  detail: string;
+  position: number;
+};
+
+export type KnowledgeArticleState = "DRAFT" | "REVIEW" | "PUBLISHED" | "RETIRED" | string;
+
+export type KnowledgeArticleSummary = {
+  id: string;
+  number: string;
+  title: string;
+  state: KnowledgeArticleState;
+  version: number;
+  viewCount?: number;
+  helpfulCount?: number;
+  notHelpfulCount?: number;
+  knowledgeBaseId: string;
+  knowledgeBaseName: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  updatedAt: string;
+};
+
+export type KnowledgeAudienceRule = {
+  subjectKind: "ROLE" | "GROUP" | string;
+  role?: string | null;
+  groupId?: string | null;
+  groupName?: string | null;
+};
+
+export type KnowledgeBase = {
+  id: string;
+  name: string;
+  detail: string;
+  active: boolean;
+  categories: KnowledgeCategory[];
+  articles: KnowledgeArticleSummary[];
+  articleCount: number;
+  audience?: KnowledgeAudienceRule[];
+};
+
+export type KnowledgeArticleVersion = {
+  version: number;
+  title: string;
+  createdAt: string;
+};
+
+export type KnowledgeArticle = {
+  id: string;
+  number: string;
+  title: string;
+  body: string;
+  state: KnowledgeArticleState;
+  version: number;
+  viewCount?: number;
+  helpfulCount?: number;
+  notHelpfulCount?: number;
+  knowledgeBaseId: string;
+  knowledgeBaseName: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  versions?: KnowledgeArticleVersion[];
+  audience?: KnowledgeAudienceRule[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PublishedKnowledgeArticle = {
+  id: string;
+  number: string;
+  title: string;
+  body: string;
+  version: number;
+  viewCount?: number;
+  helpfulCount?: number;
+  notHelpfulCount?: number;
+  myFeedback?: boolean | null;
+  knowledgeBaseId: string;
+  knowledgeBaseName: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
+};
+
+export type KnowledgeTopArticle = {
+  id: string;
+  number: string;
+  title: string;
+  state: KnowledgeArticleState;
+  version: number;
+  viewCount: number;
+  helpfulCount: number;
+  notHelpfulCount: number;
+  knowledgeBaseId?: string | null;
+  knowledgeBaseName?: string | null;
+};
+
+export function fetchKnowledgeTree(): Promise<{ bases: KnowledgeBase[] }> {
+  return request("/api/knowledge");
+}
+
+export function fetchPublishedKnowledge(): Promise<PublishedKnowledgeArticle[]> {
+  return request("/api/knowledge/published");
+}
+
+export function recordKnowledgeView(articleId: string): Promise<PublishedKnowledgeArticle> {
+  return request(`/api/knowledge/articles/${articleId}/view`, { method: "POST" });
+}
+
+export function submitKnowledgeFeedback(
+  articleId: string,
+  helpful: boolean,
+): Promise<PublishedKnowledgeArticle> {
+  return request(`/api/knowledge/articles/${articleId}/feedback`, {
+    method: "PUT",
+    body: JSON.stringify({ helpful }),
+  });
+}
+
+export function fetchTopKnowledge(sort: "views" | "helpful" = "views", limit = 10): Promise<KnowledgeTopArticle[]> {
+  return request(`/api/knowledge/top?sort=${encodeURIComponent(sort)}&limit=${limit}`);
+}
+
+export function saveKnowledgeBase(body: {
+  id?: string;
+  name: string;
+  detail?: string;
+  active?: boolean;
+}): Promise<KnowledgeBase> {
+  return request("/api/knowledge/bases", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function saveKnowledgeCategories(
+  baseId: string,
+  categories: Array<{ id?: string; name: string; detail?: string; position?: number }>,
+): Promise<KnowledgeBase> {
+  return request(`/api/knowledge/bases/${baseId}/categories`, {
+    method: "PUT",
+    body: JSON.stringify({ categories }),
+  });
+}
+
+export function saveKnowledgeArticle(body: {
+  id?: string;
+  knowledgeBaseId: string;
+  categoryId?: string | null;
+  title: string;
+  body?: string;
+}): Promise<KnowledgeArticle> {
+  return request("/api/knowledge/articles", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchKnowledgeArticle(articleId: string): Promise<KnowledgeArticle> {
+  return request(`/api/knowledge/articles/${articleId}`);
+}
+
+export function transitionKnowledgeArticle(
+  articleId: string,
+  state: KnowledgeArticleState,
+): Promise<KnowledgeArticle> {
+  return request(`/api/knowledge/articles/${articleId}/state`, {
+    method: "PUT",
+    body: JSON.stringify({ state }),
+  });
+}
+
+export function saveKnowledgeBaseAudience(
+  baseId: string,
+  rules: Array<{ subjectKind: string; role?: string; groupId?: string }>,
+): Promise<KnowledgeBase> {
+  return request(`/api/knowledge/bases/${baseId}/audience`, {
+    method: "PUT",
+    body: JSON.stringify({ rules }),
+  });
+}
+
+export function saveKnowledgeArticleAudience(
+  articleId: string,
+  rules: Array<{ subjectKind: string; role?: string; groupId?: string }>,
+): Promise<KnowledgeArticle> {
+  return request(`/api/knowledge/articles/${articleId}/audience`, {
+    method: "PUT",
+    body: JSON.stringify({ rules }),
+  });
+}
+
+export type KnowledgeSearchHit = {
+  id: string;
+  number: string;
+  title: string;
+  snippet: string;
+  version: number;
+  knowledgeBaseId: string;
+  knowledgeBaseName: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
+};
+
+export type TaskKnowledgeLink = {
+  id: string;
+  articleId: string;
+  number: string;
+  title: string;
+  version: number;
+  knowledgeBaseId?: string | null;
+  knowledgeBaseName?: string | null;
+  createdAt: string;
+};
+
+export function searchKnowledge(q: string): Promise<KnowledgeSearchHit[]> {
+  const query = encodeURIComponent(q);
+  return request(`/api/knowledge/search?q=${query}`);
+}
+
+export function fetchTaskKnowledge(tableId: string, recordId: string): Promise<TaskKnowledgeLink[]> {
+  return request(`/api/knowledge/links?tableId=${encodeURIComponent(tableId)}&recordId=${encodeURIComponent(recordId)}`);
+}
+
+export function attachTaskKnowledge(body: {
+  tableId: string;
+  recordId: string;
+  articleId: string;
+}): Promise<TaskKnowledgeLink> {
+  return request("/api/knowledge/links", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function detachTaskKnowledge(linkId: string): Promise<void> {
+  const response = await fetch(`/api/knowledge/links/${linkId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Unable to remove the related article"));
+  }
+}
+
 export function fetchCatalogs(): Promise<ServiceCatalog[]> {
   return request("/api/catalogs");
 }

@@ -171,7 +171,29 @@ Dependencies:
 
 **Done.** Catalog admin in Studio (`/studio/catalog`): categories per catalog, item topic/category meta, availability by role or group. Portal list filters unavailable items; empty rules = open to all. Proof: `backend/check-cat6-catalog-admin.ps1`.
 
-**Program CAT complete.** Next program named: **KM-1**.
+**Program CAT complete.**
+
+### KM-1 status
+
+**Done.** Platform knowledge bases with categories and articles owned by a KB (`knowledge_base` / `knowledge_category` / `knowledge_article`). Studio `/studio/knowledge` manages IT and HR (auto-seeded) plus custom KBs. Proof: `backend/check-km1-knowledge-bases.ps1`.
+
+### KM-2 status
+
+**Done.** Article publish workflow `DRAFT → REVIEW → PUBLISHED → RETIRED` with version snapshots on publish; editing a published article returns it to draft. Portal loads `/api/knowledge/published` only. Proof: `backend/check-km2-publish.ps1`.
+
+### KM-3 status
+
+**Done.** Audience by role or group on knowledge bases and articles (`knowledge_audience`). Empty rules = open; otherwise at least one rule must match. Portal `/api/knowledge/published` filters by KB then article audience (admins bypass). Studio `/studio/knowledge` edits both. Proof: `backend/check-km3-audience.ps1`.
+
+### KM-4 status
+
+**Done.** Knowledge search (`GET /api/knowledge/search`) over published, audience-visible articles. Agents attach related articles to task records (`knowledge_task_article` via `/api/knowledge/links`). Task forms show a Knowledge tab when `extendsTask`. Proof: `backend/check-km4-task-knowledge.ps1`.
+
+### KM-5 status
+
+**Done.** View counts and helpful/not feedback per user (`knowledge_article_feedback`). Portal records views on open and accepts feedback; Studio shows a Top articles report (`GET /api/knowledge/top`). Proof: `backend/check-km5-feedback.ps1`.
+
+**Program KM complete.**
 
 ---
 
@@ -227,7 +249,7 @@ Dependencies:
 | KM-4 | Search + related articles on task forms | Agent attaches article to incident |
 | KM-5 | Feedback (helpful / not) and view counts | Report shows top articles |
 
-**First proceed:** **KM-1**.
+**Program KM complete** (KM-1…KM-5).
 
 ---
 
@@ -410,7 +432,7 @@ A feature counts as **parity-complete** when all of these are true:
 | LIST | LIST-1…LIST-5 | LIST-1…LIST-5 Done |
 | FORM | FORM-1…FORM-4 | FORM-1…FORM-4 Done |
 | CAT | CAT-1…CAT-6 | CAT-1…CAT-6 Done |
-| KM | KM-1…KM-5 | Not started |
+| KM | KM-1…KM-5 | KM-1…KM-5 Done |
 | FLOW | FLOW-1…FLOW-5 | Not started |
 | DASH | DASH-1…DASH-4 | Not started |
 | VTB | VTB-1…VTB-3 | Not started |
@@ -422,7 +444,7 @@ A feature counts as **parity-complete** when all of these are true:
 | SCRIPT | SCRIPT-1…SCRIPT-4 | Not started |
 | ITSM | ITSM-1…ITSM-5 | Not started |
 
-**Active next (recommended):** **KM-1** (knowledge base + categories).
+**Active next (recommended):** **FLOW-1** (visual flow builder UI).
 
 ---
 

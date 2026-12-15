@@ -5,8 +5,11 @@ import {
   fetchCatalogs,
   fetchNotifications,
   fetchPortalLayout,
+  fetchPublishedKnowledge,
   fetchRecords,
   fetchTables,
+  recordKnowledgeView,
+  submitKnowledgeFeedback,
 } from "../api";
 import type {
   Approval,
@@ -15,6 +18,7 @@ import type {
   NotificationMessage,
   PortalPageLayout,
   PortalSection,
+  PublishedKnowledgeArticle,
   ServiceCatalog,
 } from "../api";
 import { useAuth } from "../auth";
@@ -22,7 +26,18 @@ import { CatalogItemForm } from "../components/CatalogItemForm";
 import { MyHrSummary } from "../components/MyHrSummary";
 
 type RequestRow = { id: string; number: string; summary: string; state: string; openedAt: string };
-type KnowledgeArticle = { id: string; number: string; title: string; body: string; topic: string };
+type PortalKnowledgeArticle = {
+  id: string;
+  number: string;
+  title: string;
+  body: string;
+  topic: string;
+  version?: number;
+  viewCount?: number;
+  helpfulCount?: number;
+  notHelpfulCount?: number;
+  myFeedback?: boolean | null;
+};
 
 const TOPIC_ORDER = ["Benefits", "Payroll", "Life events", "Workplace"];
 const ASIDE_KINDS = new Set(["Requests", "Approvals", "Notifications"]);
@@ -64,8 +79,7 @@ export function PortalPage() {
   const [pages, setPages] = useState<PortalPageLayout[]>(FALLBACK_PAGES);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [requestTable, setRequestTable] = useState<string | null>(null);
-  const [knowledgeTable, setKnowledgeTable] = useState<string | null>(null);
-  const [articles, setArticles] = useState<KnowledgeArticle[]>([]);
+  const [articles, setArticles] = useState<PortalKnowledgeArticle[]>([]);
   const [openArticle, setOpenArticle] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [notifications, setNotifications] = useState<NotificationMessage[]>([]);
@@ -93,6 +107,22 @@ export function PortalPage() {
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to load the catalog"));
     fetchApprovals().then(setApprovals).catch(() => setApprovals([]));
     fetchNotifications().then(setNotifications).catch(() => setNotifications([]));
+    fetchPublishedKnowledge()
+      .then((rows: PublishedKnowledgeArticle[]) => {
+        setArticles(rows.map((row) => ({
+          id: row.id,
+          number: row.number,
+          title: row.title,
+          body: row.body,
+          topic: row.categoryName ?? row.knowledgeBaseName,
+          version: row.version,
+          viewCount: row.viewCount,
+          helpfulCount: row.helpfulCount,
+          notHelpfulCount: row.notHelpfulCount,
+          myFeedback: row.myFeedback,
+        })));
+      })
+      .catch(() => setArticles([]));
     fetchTables()
       .then(async (tables) => {
         const table = tables.find((candidate) => candidate.label === "Request" && candidate.applicationName === "Service Catalog");
@@ -100,21 +130,6 @@ export function PortalPage() {
           setRequestTable(table.id);
           const rows = await fetchRecords(table.id);
           setRequests(rows.map(toRequest).sort((a, b) => b.openedAt.localeCompare(a.openedAt)));
-        }
-        const knowledge = tables.find((candidate) => candidate.label === "HR knowledge" && candidate.applicationName === "HR Service Delivery");
-        if (knowledge) {
-          setKnowledgeTable(knowledge.id);
-          const rows = await fetchRecords(knowledge.id);
-          setArticles(rows.map((row) => ({
-            id: row.id,
-            number: row.values.number ?? "",
-            title: row.values.short_description ?? "",
-            body: row.values.description ?? "",
-            topic: row.values.topic ?? "",
-          })));
-        } else {
-          setKnowledgeTable(null);
-          setArticles([]);
         }
       })
       .catch(() => setRequests([]));
@@ -346,7 +361,25 @@ export function PortalPage() {
                     type="button"
                     className="portal-article-toggle"
                     aria-expanded={openArticle === article.id}
-                    onClick={() => setOpenArticle((current) => (current === article.id ? null : article.id))}
+                    onClick={() => {
+                      const next = openArticle === article.id ? null : article.id;
+                      setOpenArticle(next);
+                      if (next) {
+                        void recordKnowledgeView(article.id)
+                          .then((updated) => {
+                            setArticles((current) => current.map((row) => (row.id === updated.id ? {
+                              ...row,
+                              viewCount: updated.viewCount,
+                              helpfulCount: updated.helpfulCount,
+                              notHelpfulCount: updated.notHelpfulCount,
+                              myFeedback: updated.myFeedback,
+                              body: updated.body,
+                              version: updated.version,
+                            } : row)));
+                          })
+                          .catch(() => undefined);
+                      }
+                    }}
                   >
                     <strong>{article.title}</strong>
                     <span className="portal-request-summary">
@@ -354,9 +387,52 @@ export function PortalPage() {
                     </span>
                   </button>
                   {openArticle === article.id ? (
-                    <div className="portal-article-body">
+                    <div className="portal-article-body" data-published-knowledge="true">
                       <p className="mb-2">{article.body}</p>
-                      {knowledgeTable ? <Link to={`/tables/${knowledgeTable}?open=${article.id}`}>Open article</Link> : null}
+                      <p className="text-secondary small mb-2">
+                        {article.version ? `Version ${article.version} · ` : null}
+                        {article.viewCount ?? 0} views · {article.helpfulCount ?? 0} helpful
+                      </p>
+                      <div className="d-flex flex-wrap gap-2" data-knowledge-feedback="true">
+                        <button
+                          className={`btn btn-sm ${article.myFeedback === true ? "btn-accent" : "btn-outline-secondary"}`}
+                          type="button"
+                          onClick={() => {
+                            void submitKnowledgeFeedback(article.id, true)
+                              .then((updated) => {
+                                setArticles((current) => current.map((row) => (row.id === updated.id ? {
+                                  ...row,
+                                  helpfulCount: updated.helpfulCount,
+                                  notHelpfulCount: updated.notHelpfulCount,
+                                  myFeedback: updated.myFeedback,
+                                  viewCount: updated.viewCount,
+                                } : row)));
+                              })
+                              .catch(() => undefined);
+                          }}
+                        >
+                          Helpful
+                        </button>
+                        <button
+                          className={`btn btn-sm ${article.myFeedback === false ? "btn-accent" : "btn-outline-secondary"}`}
+                          type="button"
+                          onClick={() => {
+                            void submitKnowledgeFeedback(article.id, false)
+                              .then((updated) => {
+                                setArticles((current) => current.map((row) => (row.id === updated.id ? {
+                                  ...row,
+                                  helpfulCount: updated.helpfulCount,
+                                  notHelpfulCount: updated.notHelpfulCount,
+                                  myFeedback: updated.myFeedback,
+                                  viewCount: updated.viewCount,
+                                } : row)));
+                              })
+                              .catch(() => undefined);
+                          }}
+                        >
+                          Not helpful
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </li>
