@@ -4,7 +4,7 @@ Admin-configurable Employee Center pages. Public portal concepts only — not a 
 
 **Principle:** configuration in the `ECENT` package (pages, sections, access). Prefer package versions over hard-coded React layouts. Thin UI reads the layout API.
 
-**Out of scope until named:** drag-drop visual designer, client scripts, custom React widgets upload, Stripe, SAML.
+**Out of scope until named:** custom React widgets upload, Stripe, SAML.
 
 ---
 
@@ -30,7 +30,7 @@ Admin-configurable Employee Center pages. Public portal concepts only — not a 
 | PB-2 Aside chrome | Done (ECENT v3 kinds Requests / Approvals / Notifications) |
 | PB-3 Admin builder UI | Done (`/admin/portal`) |
 | PB-4 Role / audience | Done (ECENT v4 `Audience role` / `Audience group`) |
-| PB-5 Visual designer | Planned |
+| PB-5 Visual designer | Done (drag-drop order + live preview on `/admin/portal`) |
 
 ---
 
@@ -54,10 +54,15 @@ Admin-configurable Employee Center pages. Public portal concepts only — not a 
 1. New `ECENT` package version.  
 2. Seed default pages on install/upgrade (fill-missing).  
 3. Employee Center falls back to the previous hard-coded layout if ECENT is not installed.  
-4. Live proof: `check-pb1-portal.ps1` / `check-pb2-pb3-portal.ps1` / `check-pb4-audience.ps1` against https://localhost:5173.  
+4. Live proof: `check-pb1-portal.ps1` / `check-pb2-pb3-portal.ps1` / `check-pb4-audience.ps1` / `check-pb5-visual.ps1` against https://localhost:5173.  
 5. No commit unless asked.
 
 ### PB-4 notes
 
 - Blank audience = everyone. Otherwise page/section requires matching role and/or group membership.
 - `/api/portal/layout` filters for the signed-in person; `/admin/portal` still lists all config.
+
+### PB-5 notes
+
+- Drag pages/sections (or Up/Down) to rewrite `sort_order` without raw table forms.
+- Live preview pane shows nav, main sections, and aside widgets for the selected page.

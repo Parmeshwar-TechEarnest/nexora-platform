@@ -39,4 +39,4 @@ These products are already installed as a first slice: HR Service Delivery, IT S
 
 Kernel plan slices 1–7 are done. Program follow-ons A7 and A5 are Done.
 
-**Active program:** Portal builder — see [portal-builder-plan.md](portal-builder-plan.md). Journey Designer **JD-1…JD-4** Done. Portal **PB-1…PB-4** Done. HRIS **HRC-1…HRC-4** Done. Next: **PB-5**. Payroll **PAY-1…PAY-3** Done. E-sign **ES-1…ES-3** Done. Client scripts (**CS-1**) Done. HR OOTB (**HR-1…HR-14**) Done.
+**Active program:** Portal builder complete — see [portal-builder-plan.md](portal-builder-plan.md) (**PB-1…PB-5** Done). Journey Designer **JD-1…JD-4** Done. HRIS **HRC-1…HRC-4** Done. Payroll **PAY-1…PAY-3** Done. E-sign **ES-1…ES-3** Done. Client scripts (**CS-1**) Done. HR OOTB (**HR-1…HR-14**) Done. Next: name a new program (hardening, ITSM/Incident, or branding).

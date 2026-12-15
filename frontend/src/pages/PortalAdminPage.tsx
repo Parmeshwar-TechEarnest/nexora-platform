@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import type { DragEvent, FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { fetchGroups, fetchRecords, fetchTables, saveRecord } from "../api";
 import type { DataRecord, Group, TableSummary } from "../api";
@@ -74,6 +74,50 @@ function audienceLabel(role: string | undefined, group: string | undefined): str
   return parts.length === 0 ? "Everyone" : parts.join(" · ");
 }
 
+function reorderList<T>(items: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) {
+    return items;
+  }
+  const next = [...items];
+  const [row] = next.splice(from, 1);
+  next.splice(to, 0, row);
+  return next;
+}
+
+function withSortOrders(rows: DataRecord[]): DataRecord[] {
+  return rows.map((row, index) => ({
+    ...row,
+    values: {
+      ...row.values,
+      sort_order: String((index + 1) * 10),
+    },
+  }));
+}
+
+function previewBlurb(kind: string, title: string, body: string): string {
+  if (body.trim()) {
+    return body.trim();
+  }
+  switch (kind) {
+    case "Topics":
+      return "Topic tiles for browsing services";
+    case "Catalog":
+      return "Catalog items and search";
+    case "Knowledge":
+      return "Published help articles";
+    case "My HR":
+      return "Profile, cases, and letters summary";
+    case "Requests":
+      return "My open requests";
+    case "Approvals":
+      return "Pending approvals";
+    case "Notifications":
+      return "Recent notifications";
+    default:
+      return title || "Announcement";
+  }
+}
+
 export function PortalAdminPage() {
   const { user } = useAuth();
   const [pageTable, setPageTable] = useState<TableSummary | null>(null);
@@ -86,10 +130,15 @@ export function PortalAdminPage() {
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [groups, setGroups] = useState<Group[]>([]);
+  const [dragPageId, setDragPageId] = useState<string | null>(null);
+  const [dragSectionId, setDragSectionId] = useState<string | null>(null);
+  const [dropPageId, setDropPageId] = useState<string | null>(null);
+  const [dropSectionId, setDropSectionId] = useState<string | null>(null);
 
   useEffect(() => {
     if (user?.role !== "ADMIN") {
@@ -130,6 +179,16 @@ export function PortalAdminPage() {
     [sections, selectedPageId],
   );
 
+  const previewMain = useMemo(
+    () => pageSections.filter((section) => section.values.published !== "No" && !ASIDE_KINDS.has(section.values.kind ?? "")),
+    [pageSections],
+  );
+
+  const previewAside = useMemo(
+    () => pageSections.filter((section) => section.values.published !== "No" && ASIDE_KINDS.has(section.values.kind ?? "")),
+    [pageSections],
+  );
+
   if (user && user.role !== "ADMIN") {
     return <Navigate to="/home" replace />;
   }
@@ -166,6 +225,102 @@ export function PortalAdminPage() {
     });
   }
 
+  async function persistPageOrder(nextPages: DataRecord[]) {
+    if (!pageTable) {
+      return;
+    }
+    const ordered = withSortOrders(nextPages);
+    setPages(ordered);
+    setSaving(true);
+    setError(null);
+    try {
+      await Promise.all(ordered.map((row) => saveRecord(pageTable.id, { ...row.values }, row.id)));
+      setNotice("Page order saved");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to save page order");
+      setRefresh((value) => value + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function persistSectionOrder(nextForPage: DataRecord[]) {
+    if (!sectionTable) {
+      return;
+    }
+    const orderedPage = withSortOrders(nextForPage);
+    const others = sections.filter((section) => section.values.page !== selectedPageId);
+    const merged = [...others, ...orderedPage].sort(
+      (left, right) => Number(left.values.sort_order ?? 100) - Number(right.values.sort_order ?? 100),
+    );
+    setSections(merged);
+    setSaving(true);
+    setError(null);
+    try {
+      await Promise.all(orderedPage.map((row) => saveRecord(sectionTable.id, { ...row.values }, row.id)));
+      setNotice("Section order saved");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to save section order");
+      setRefresh((value) => value + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function movePage(pageId: string, delta: number) {
+    const from = pages.findIndex((page) => page.id === pageId);
+    if (from < 0) {
+      return;
+    }
+    await persistPageOrder(reorderList(pages, from, from + delta));
+  }
+
+  async function moveSection(sectionId: string, delta: number) {
+    const from = pageSections.findIndex((section) => section.id === sectionId);
+    if (from < 0) {
+      return;
+    }
+    await persistSectionOrder(reorderList(pageSections, from, from + delta));
+  }
+
+  function onPageDragStart(event: DragEvent, pageId: string) {
+    setDragPageId(pageId);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", pageId);
+  }
+
+  async function onPageDrop(targetId: string) {
+    if (!dragPageId || dragPageId === targetId) {
+      setDragPageId(null);
+      setDropPageId(null);
+      return;
+    }
+    const from = pages.findIndex((page) => page.id === dragPageId);
+    const to = pages.findIndex((page) => page.id === targetId);
+    setDragPageId(null);
+    setDropPageId(null);
+    await persistPageOrder(reorderList(pages, from, to));
+  }
+
+  function onSectionDragStart(event: DragEvent, sectionId: string) {
+    setDragSectionId(sectionId);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", sectionId);
+  }
+
+  async function onSectionDrop(targetId: string) {
+    if (!dragSectionId || dragSectionId === targetId) {
+      setDragSectionId(null);
+      setDropSectionId(null);
+      return;
+    }
+    const from = pageSections.findIndex((section) => section.id === dragSectionId);
+    const to = pageSections.findIndex((section) => section.id === targetId);
+    setDragSectionId(null);
+    setDropSectionId(null);
+    await persistSectionOrder(reorderList(pageSections, from, to));
+  }
+
   async function savePage(event: FormEvent) {
     event.preventDefault();
     if (!pageTable) {
@@ -173,6 +328,7 @@ export function PortalAdminPage() {
     }
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
       await saveRecord(pageTable.id, {
         title: pageDraft.title.trim(),
@@ -186,6 +342,7 @@ export function PortalAdminPage() {
       setEditingPageId(null);
       setPageDraft(emptyPage);
       setRefresh((value) => value + 1);
+      setNotice(editingPageId ? "Page saved" : "Page added");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to save the page");
     } finally {
@@ -200,6 +357,7 @@ export function PortalAdminPage() {
     }
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
       await saveRecord(sectionTable.id, {
         page: sectionDraft.page || selectedPageId,
@@ -214,6 +372,7 @@ export function PortalAdminPage() {
       setEditingSectionId(null);
       setSectionDraft({ ...emptySection, page: selectedPageId });
       setRefresh((value) => value + 1);
+      setNotice(editingSectionId ? "Section saved" : "Section added");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to save the section");
     } finally {
@@ -228,7 +387,7 @@ export function PortalAdminPage() {
           <p className="eyebrow">Designer</p>
           <h1 className="h2 mb-1">Portal designer</h1>
           <p className="text-secondary mb-0">
-            Configure Employee Center pages and sections. Audience role or group limits who sees each page or section.
+            Drag pages and sections to reorder. Live preview shows main and aside layout for the selected page.
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -239,6 +398,7 @@ export function PortalAdminPage() {
       </div>
 
       {error ? <div className="alert alert-danger mx-3">{error}</div> : null}
+      {notice ? <div className="alert alert-success mx-3">{notice}</div> : null}
 
       {loading ? <p className="page-status">Loading portal configuration…</p> : null}
 
@@ -259,6 +419,7 @@ export function PortalAdminPage() {
                   {selectedPage.values.published === "No" ? "Hidden" : "Published"}
                 </span>
               ) : null}
+              <span className="status-pill">Visual</span>
               {selectedPage?.values.slug ? <span className="text-secondary">/{selectedPage.values.slug}</span> : null}
             </div>
             <div className="designer-toolbar-actions">
@@ -266,32 +427,46 @@ export function PortalAdminPage() {
             </div>
           </div>
 
-          <div className="designer-layout">
+          <div className="designer-layout designer-layout-preview">
             <aside className="designer-panel" aria-label="Pages">
               <div className="designer-panel-head">
                 <h2>Pages</h2>
                 <span className="text-secondary">{pages.length}</span>
               </div>
-              <div className="designer-panel-body designer-pick">
-                <label className="form-label" htmlFor="portal-page-pick">Select page</label>
-                <select
-                  id="portal-page-pick"
-                  className="form-select form-select-sm"
-                  value={selectedPageId}
-                  onChange={(event) => selectPage(event.target.value)}
-                >
-                  {pages.length === 0 ? <option value="">No pages</option> : null}
-                  {pages.map((page) => (
-                    <option key={page.id} value={page.id}>
-                      {page.values.title || page.values.slug}
-                    </option>
-                  ))}
-                </select>
-              </div>
               <ul className="designer-list designer-sidebar-list">
-                {pages.map((page) => (
+                {pages.map((page, index) => (
                   <li key={page.id}>
-                    <div className={`designer-list-item ${selectedPageId === page.id ? "is-active" : ""}`}>
+                    <div
+                      className={[
+                        "designer-list-item",
+                        selectedPageId === page.id ? "is-active" : "",
+                        dragPageId === page.id ? "is-dragging" : "",
+                        dropPageId === page.id ? "is-drop-target" : "",
+                      ].filter(Boolean).join(" ")}
+                      draggable={!saving}
+                      onDragStart={(event) => onPageDragStart(event, page.id)}
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        setDropPageId(page.id);
+                      }}
+                      onDragLeave={() => setDropPageId((current) => (current === page.id ? null : current))}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        void onPageDrop(page.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragPageId(null);
+                        setDropPageId(null);
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="designer-drag-handle"
+                        aria-label={`Drag ${page.values.title || page.values.slug}`}
+                        title="Drag to reorder"
+                      >
+                        ⋮⋮
+                      </button>
                       <button
                         type="button"
                         className="designer-list-select"
@@ -302,14 +477,16 @@ export function PortalAdminPage() {
                         <span className="designer-list-meta">
                           /{page.values.slug}
                           {" · "}
-                          {page.values.published === "No" ? "Hidden" : "Published"}
-                          {" · "}
                           {audienceLabel(page.values.audience_role, page.values.audience_group)}
-                          {" · sort "}
-                          {page.values.sort_order || "100"}
                         </span>
                       </button>
                       <div className="designer-list-actions">
+                        <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving || index === 0} onClick={() => void movePage(page.id, -1)}>
+                          Up
+                        </button>
+                        <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving || index === pages.length - 1} onClick={() => void movePage(page.id, 1)}>
+                          Down
+                        </button>
                         <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => startEditPage(page)}>
                           Edit
                         </button>
@@ -441,12 +618,37 @@ export function PortalAdminPage() {
                     {pageSections.length === 0 ? (
                       <p className="text-secondary mb-0">No sections yet. Add one below.</p>
                     ) : (
-                      pageSections.map((section) => {
+                      pageSections.map((section, index) => {
                         const kind = section.values.kind ?? "";
                         const aside = ASIDE_KINDS.has(kind);
                         return (
-                          <article key={section.id} className="designer-section-card">
+                          <article
+                            key={section.id}
+                            className={[
+                              "designer-section-card",
+                              dragSectionId === section.id ? "is-dragging" : "",
+                              dropSectionId === section.id ? "is-drop-target" : "",
+                            ].filter(Boolean).join(" ")}
+                            draggable={!saving}
+                            onDragStart={(event) => onSectionDragStart(event, section.id)}
+                            onDragOver={(event) => {
+                              event.preventDefault();
+                              setDropSectionId(section.id);
+                            }}
+                            onDragLeave={() => setDropSectionId((current) => (current === section.id ? null : current))}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              void onSectionDrop(section.id);
+                            }}
+                            onDragEnd={() => {
+                              setDragSectionId(null);
+                              setDropSectionId(null);
+                            }}
+                          >
                             <div className="designer-section-top">
+                              <button type="button" className="designer-drag-handle" aria-label={`Drag ${kind}`} title="Drag to reorder">
+                                ⋮⋮
+                              </button>
                               <div className="designer-section-title">
                                 <span className="designer-kind">{kind || "Section"}</span>
                                 {section.values.title ? <strong>{section.values.title}</strong> : null}
@@ -456,6 +658,12 @@ export function PortalAdminPage() {
                                   {section.values.published === "No" ? "Hidden" : "Published"}
                                 </span>
                                 <span className="status-pill">{aside ? "Aside" : "Main"}</span>
+                                <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving || index === 0} onClick={() => void moveSection(section.id, -1)}>
+                                  Up
+                                </button>
+                                <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving || index === pageSections.length - 1} onClick={() => void moveSection(section.id, 1)}>
+                                  Down
+                                </button>
                                 <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => startEditSection(section)}>
                                   Edit
                                 </button>
@@ -579,6 +787,68 @@ export function PortalAdminPage() {
                   </div>
                 </>
               )}
+            </section>
+
+            <section className="designer-panel portal-preview-panel" aria-label="Live preview">
+              <div className="designer-panel-head">
+                <h2>Live preview</h2>
+                <span className="text-secondary">Employee view</span>
+              </div>
+              <div className="designer-panel-body">
+                {!selectedPage ? (
+                  <p className="text-secondary mb-0">Select a page to preview.</p>
+                ) : (
+                  <div className="portal-preview" data-testid="portal-live-preview">
+                    <div className="portal-preview-nav" aria-label="Preview navigation">
+                      {pages.filter((page) => page.values.published !== "No").map((page) => (
+                        <button
+                          key={page.id}
+                          type="button"
+                          className={`portal-preview-nav-item ${page.id === selectedPageId ? "is-active" : ""}`}
+                          onClick={() => selectPage(page.id)}
+                        >
+                          {page.values.nav_label || page.values.title || page.values.slug}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="portal-preview-shell">
+                      <div className="portal-preview-main">
+                        <p className="portal-preview-kicker">/{selectedPage.values.slug}</p>
+                        <h3 className="h5">{selectedPage.values.title || selectedPage.values.slug}</h3>
+                        {previewMain.length === 0 ? (
+                          <p className="text-secondary mb-0">No main sections published.</p>
+                        ) : (
+                          previewMain.map((section) => (
+                            <article key={section.id} className="portal-preview-block">
+                              <span className="designer-kind">{section.values.kind}</span>
+                              <strong>{section.values.title || section.values.kind}</strong>
+                              <p className="mb-0 text-secondary">
+                                {previewBlurb(section.values.kind ?? "", section.values.title ?? "", section.values.body ?? "")}
+                              </p>
+                            </article>
+                          ))
+                        )}
+                      </div>
+                      <aside className="portal-preview-aside">
+                        <p className="portal-preview-kicker">Aside</p>
+                        {previewAside.length === 0 ? (
+                          <p className="text-secondary mb-0">No aside widgets.</p>
+                        ) : (
+                          previewAside.map((section) => (
+                            <article key={section.id} className="portal-preview-block">
+                              <span className="designer-kind">{section.values.kind}</span>
+                              <strong>{section.values.title || section.values.kind}</strong>
+                              <p className="mb-0 text-secondary">
+                                {previewBlurb(section.values.kind ?? "", section.values.title ?? "", section.values.body ?? "")}
+                              </p>
+                            </article>
+                          ))
+                        )}
+                      </aside>
+                    </div>
+                  </div>
+                )}
+              </div>
             </section>
           </div>
         </div>
