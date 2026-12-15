@@ -178,7 +178,8 @@ public class ReportService {
 		if (ConditionEvaluator.requiresValue(operator) && value.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a value to filter by");
 		}
-		return new Condition(field.getName(), operator, value);
+		boolean or = condition != null && condition.orJoin();
+		return new Condition(field.getName(), operator, value, or);
 	}
 
 	private static String escape(String value) {

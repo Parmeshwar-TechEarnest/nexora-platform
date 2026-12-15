@@ -99,7 +99,7 @@ public class SecurityConfig {
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/sign-on/return", "/api/auth/mfa/verify", "/api/operator/login").permitAll()
-						.requestMatchers(HttpMethod.GET, "/api/health", "/api/auth/sign-on").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/health", "/api/auth/sign-on", "/api/branding").permitAll()
 						.anyRequest().authenticated())
 				.logout(logout -> logout
 						.logoutUrl("/api/auth/logout")

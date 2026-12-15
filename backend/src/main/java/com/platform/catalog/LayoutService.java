@@ -108,6 +108,7 @@ public class LayoutService {
 			section.setId(UUID.randomUUID());
 			section.setForm(form);
 			section.setName(sectionRequest.name().trim());
+			section.setAnnotation(normalizeAnnotation(sectionRequest.annotation()));
 			section.setPosition(sectionPosition++);
 			sectionRepository.save(section);
 			int fieldPosition = 1;
@@ -360,7 +361,8 @@ public class LayoutService {
 						section.name(),
 						section.fields().stream()
 								.filter(name -> accessService.canField(principal, table, AccessOperation.READ, name))
-								.toList()
+								.toList(),
+						section.annotation()
 				))
 				.filter(section -> !section.fields().isEmpty())
 				.toList();
@@ -401,9 +403,23 @@ public class LayoutService {
 			List<String> names = formFieldRepository.findBySectionIdOrderByPositionAsc(section.getId()).stream()
 					.map(link -> link.getField().getName())
 					.toList();
-			sections.add(new FormLayoutResponse.SectionResponse(section.getName(), names));
+			sections.add(new FormLayoutResponse.SectionResponse(section.getName(), names, section.getAnnotation()));
 		}
 		return new FormLayoutResponse(sections);
+	}
+
+	private String normalizeAnnotation(String annotation) {
+		if (annotation == null) {
+			return null;
+		}
+		String text = annotation.trim();
+		if (text.isEmpty()) {
+			return null;
+		}
+		if (text.length() > 1000) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Annotation must be 1000 characters or fewer");
+		}
+		return text;
 	}
 
 	private ListLayoutResponse readList(UUID tableId) {

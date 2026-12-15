@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchApplications } from "../api";
-import type { InstallableApp } from "../api";
+import { fetchApplications, fetchWorkspaceHome } from "../api";
+import type { InstallableApp, WorkspaceHome, WorkspaceHomeItem } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
 
@@ -30,60 +30,83 @@ function openPathFor(app: InstallableApp): string | null {
   return null;
 }
 
+function recordPath(item: WorkspaceHomeItem): string {
+  return `/tables/${item.tableId}?open=${item.recordId}`;
+}
+
+function RecordList({ items, empty }: { items: WorkspaceHomeItem[]; empty: string }) {
+  if (items.length === 0) {
+    return <p className="home-empty-inline">{empty}</p>;
+  }
+  return (
+    <ul className="home-work-list">
+      {items.map((item) => (
+        <li key={`${item.tableId}-${item.recordId}`}>
+          <Link to={recordPath(item)}>
+            <strong>{item.number}</strong>
+            <span>{item.shortDescription}</span>
+            <em>{item.tableLabel}{item.state ? ` · ${item.state}` : ""}</em>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function HomePage() {
   const { user } = useAuth();
   const [apps, setApps] = useState<InstallableApp[] | null>(null);
+  const [home, setHome] = useState<WorkspaceHome | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) {
       return;
     }
-    fetchApplications()
-      .then(setApps)
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to load applications"));
+    Promise.all([fetchApplications(), fetchWorkspaceHome()])
+      .then(([listed, workspace]) => {
+        setApps(listed);
+        setHome(workspace);
+      })
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to load workspace home"));
   }, [user]);
 
   const admin = user?.role === "ADMIN";
+  const agent = home?.persona === "agent";
   const firstName = (user?.displayName ?? "").trim().split(/\s+/)[0] || "there";
 
   const shortcuts = useMemo<Shortcut[]>(() => {
-    const items: Shortcut[] = [
+    if (agent) {
+      return [
+        { label: "Inbox", detail: "Approvals and notifications", to: "/inbox" },
+        { label: "Service Catalog", detail: "Browse and submit catalog items", to: "/catalog" },
+        { label: "Employee Center", detail: "Self-service portal", to: "/portal" },
+      ];
+    }
+    return [
       { label: "Employee Center", detail: "Requests, topics, and self-service", to: "/portal" },
       { label: "Service Catalog", detail: "Browse and submit catalog items", to: "/catalog" },
       { label: "Inbox", detail: "Approvals and notifications", to: "/inbox" },
     ];
-    if (apps?.some((app) => app.code === "PAYR" && app.installed && app.licensed)) {
-      items.unshift({ label: "Payroll engine", detail: "Pay periods and earning codes", to: "/apps/payroll" });
-    }
-    if (apps?.some((app) => app.code === "HRIS" && app.installed && app.licensed)) {
-      items.unshift({ label: "HRIS connectors", detail: "Sync conflicts and connectors", to: "/apps/hris" });
-    }
-    if (apps?.some((app) => app.code === "HRSD" && app.installed && app.licensed)) {
-      items.unshift({ label: "HR Service Delivery", detail: "Cases, letters, and agent work", to: "/apps/hrsd" });
-    }
-    return items;
-  }, [apps]);
+  }, [agent]);
 
   const readyApps = useMemo(
     () => (apps ?? []).filter((app) => app.installed && app.licensed),
     [apps],
   );
-  const otherApps = useMemo(
-    () => (apps ?? []).filter((app) => !(app.installed && app.licensed)),
-    [apps],
-  );
 
   return (
     <AppShell workspace="work">
-      <div className="home-page">
+      <div className="home-page" data-home-persona={home?.persona ?? "loading"}>
         <header className="home-hero">
           <div>
             <p className="eyebrow">Work</p>
             <h1>Good day, {firstName}</h1>
             <p className="text-secondary mb-0">
               {user?.instance.name}
-              {admin ? " · day-to-day work lives here; install and people stay in Admin, tables in Studio." : " · applications your admin has made available."}
+              {agent
+                ? " · your queue, my work, and approvals."
+                : " · your requests, approvals, and self-service."}
             </p>
           </div>
           {admin ? (
@@ -95,11 +118,117 @@ export function HomePage() {
         </header>
 
         {error ? <div className="alert alert-danger">{error}</div> : null}
+        {!home && !error ? <p className="page-status">Loading your workspace…</p> : null}
 
-        {!apps && !error ? <p className="page-status">Loading your workspace…</p> : null}
-
-        {apps ? (
+        {home ? (
           <>
+            <section className="home-section" aria-labelledby="home-summary">
+              <div className="home-section-head">
+                <h2 id="home-summary">{agent ? "Agent summary" : "My summary"}</h2>
+                <p>{agent ? "Open work assigned to you and items waiting in the queue." : "Requests you opened and items waiting on you."}</p>
+              </div>
+              <ul className="home-stat-grid">
+                {agent ? (
+                  <>
+                    <li className="home-stat" data-home-stat="my-work">
+                      <strong>{home.myWorkCount}</strong>
+                      <span>My work</span>
+                    </li>
+                    <li className="home-stat" data-home-stat="unassigned">
+                      <strong>{home.unassignedCount}</strong>
+                      <span>Unassigned</span>
+                    </li>
+                  </>
+                ) : (
+                  <li className="home-stat" data-home-stat="my-requests">
+                    <strong>{home.myRequestsCount}</strong>
+                    <span>My requests</span>
+                  </li>
+                )}
+                <li className="home-stat" data-home-stat="approvals">
+                  <strong>{home.pendingApprovalCount}</strong>
+                  <span>Approvals</span>
+                </li>
+                <li className="home-stat" data-home-stat="notifications">
+                  <strong>{home.notificationCount}</strong>
+                  <span>Notifications</span>
+                </li>
+              </ul>
+            </section>
+
+            <div className="home-columns">
+              {agent ? (
+                <>
+                  <section className="home-panel" aria-labelledby="home-my-work">
+                    <div className="home-panel-head">
+                      <h2 id="home-my-work">My work</h2>
+                      <span>{home.myWorkCount}</span>
+                    </div>
+                    <RecordList items={home.myWork} empty="Nothing is assigned to you." />
+                  </section>
+                  <section className="home-panel" aria-labelledby="home-unassigned">
+                    <div className="home-panel-head">
+                      <h2 id="home-unassigned">Unassigned queue</h2>
+                      <span>{home.unassignedCount}</span>
+                    </div>
+                    <RecordList items={home.unassigned} empty="No unassigned open tasks." />
+                  </section>
+                </>
+              ) : (
+                <section className="home-panel" aria-labelledby="home-my-requests">
+                  <div className="home-panel-head">
+                    <h2 id="home-my-requests">My requests</h2>
+                    <span>{home.myRequestsCount}</span>
+                  </div>
+                  <RecordList items={home.myRequests} empty="You have not opened any requests yet." />
+                </section>
+              )}
+
+              <section className="home-panel" aria-labelledby="home-approvals">
+                <div className="home-panel-head">
+                  <h2 id="home-approvals">Approvals</h2>
+                  <Link to="/inbox">Inbox</Link>
+                </div>
+                {home.pendingApprovals.length === 0 ? (
+                  <p className="home-empty-inline">No approvals waiting for you.</p>
+                ) : (
+                  <ul className="home-work-list">
+                    {home.pendingApprovals.map((item) => (
+                      <li key={item.id}>
+                        <Link to="/inbox">
+                          <strong>{item.flowName}</strong>
+                          <span>Asked {new Date(item.askedAt).toLocaleString()}</span>
+                          <em>Pending</em>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="home-panel" aria-labelledby="home-notices">
+                <div className="home-panel-head">
+                  <h2 id="home-notices">Recent notifications</h2>
+                  <Link to="/inbox">Inbox</Link>
+                </div>
+                {home.recentNotifications.length === 0 ? (
+                  <p className="home-empty-inline">No notifications yet.</p>
+                ) : (
+                  <ul className="home-work-list">
+                    {home.recentNotifications.map((item) => (
+                      <li key={item.id}>
+                        <Link to="/inbox">
+                          <strong>{item.subject}</strong>
+                          <span>{item.body}</span>
+                          <em>{new Date(item.createdAt).toLocaleString()}</em>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+
             <section className="home-section" aria-labelledby="home-shortcuts">
               <div className="home-section-head">
                 <h2 id="home-shortcuts">Quick start</h2>
@@ -117,21 +246,12 @@ export function HomePage() {
               </ul>
             </section>
 
-            <section className="home-section" aria-labelledby="home-apps">
-              <div className="home-section-head">
-                <h2 id="home-apps">Installed applications</h2>
-                <p>{readyApps.length === 0 ? "Nothing is ready to open yet." : "Open an installed product for this instance."}</p>
-              </div>
-              {readyApps.length === 0 ? (
-                <div className="home-empty">
-                  <p className="mb-2">
-                    {admin
-                      ? "Install an application from Admin Workspace, then return here to open it."
-                      : "Ask your admin to install an application for this instance."}
-                  </p>
-                  {admin ? <Link className="btn btn-accent btn-sm" to="/admin">Go to Admin</Link> : null}
+            {readyApps.length > 0 ? (
+              <section className="home-section" aria-labelledby="home-apps">
+                <div className="home-section-head">
+                  <h2 id="home-apps">Installed applications</h2>
+                  <p>Open an installed product for this instance.</p>
                 </div>
-              ) : (
                 <ul className="home-app-grid">
                   {readyApps.map((app) => {
                     const path = openPathFor(app);
@@ -153,29 +273,6 @@ export function HomePage() {
                     );
                   })}
                 </ul>
-              )}
-            </section>
-
-            {admin && otherApps.length > 0 ? (
-              <section className="home-section home-section-muted" aria-labelledby="home-other">
-                <div className="home-section-head">
-                  <h2 id="home-other">Not ready on this instance</h2>
-                  <p>Install or enable these from Admin Workspace.</p>
-                </div>
-                <ul className="home-other-list">
-                  {otherApps.map((app) => (
-                    <li key={app.code}>
-                      <div>
-                        <strong>{app.name}</strong>
-                        <span className="text-secondary"> · {app.description}</span>
-                      </div>
-                      <span className="status-pill">
-                        {!app.installed ? "Not installed" : !app.licensed ? "Turned off" : "Unavailable"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <Link className="btn btn-outline-secondary btn-sm" to="/admin">Manage in Admin</Link>
               </section>
             ) : null}
           </>

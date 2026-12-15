@@ -72,6 +72,7 @@ export function AdminHomePage() {
         <div className="d-flex flex-wrap gap-2">
           <Link className="btn btn-outline-secondary btn-sm" to="/people">Users</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/groups">Groups</Link>
+          <Link className="btn btn-outline-secondary btn-sm" to="/admin/branding">Branding</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/properties">System properties</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/sign-on">Single sign-on</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/jobs">Scheduled jobs</Link>

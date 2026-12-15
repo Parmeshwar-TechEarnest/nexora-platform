@@ -24,6 +24,10 @@ public class PropertyService {
 	public static final String ESIGN_DOCUSIGN_ACCOUNT_ID = "esign.docusign.account.id";
 	public static final String ESIGN_DOCUSIGN_BASE_URL = "esign.docusign.base.url";
 	public static final String ESIGN_DOCUSIGN_INTEGRATION_KEY = "esign.docusign.integration.key";
+	public static final String BRANDING_LOGO_TEXT = BrandingService.LOGO_TEXT;
+	public static final String BRANDING_PRIMARY_COLOR = BrandingService.PRIMARY_COLOR;
+	public static final String BRANDING_LOGIN_BANNER = BrandingService.LOGIN_BANNER;
+	public static final String BRANDING_DEFAULT_HOME = BrandingService.DEFAULT_HOME;
 
 	private final SystemPropertyRepository repository;
 	private final String defaultFrom;
@@ -45,6 +49,10 @@ public class PropertyService {
 		putDefault(instance.getId(), ESIGN_DOCUSIGN_ACCOUNT_ID, "", "DocuSign account id (adapter shell)");
 		putDefault(instance.getId(), ESIGN_DOCUSIGN_BASE_URL, "https://demo.docusign.net", "DocuSign REST base URL");
 		putDefault(instance.getId(), ESIGN_DOCUSIGN_INTEGRATION_KEY, "", "DocuSign integration key (stored; OAuth not wired yet)");
+		putDefault(instance.getId(), BRANDING_LOGO_TEXT, "Nexora", "Logo text on login and the Work header");
+		putDefault(instance.getId(), BRANDING_PRIMARY_COLOR, "#1d4ed8", "Primary brand color (hex)");
+		putDefault(instance.getId(), BRANDING_LOGIN_BANNER, "", "Message shown on the login page");
+		putDefault(instance.getId(), BRANDING_DEFAULT_HOME, "", "Default path after sign-in (/home, /portal, …)");
 	}
 
 	@Transactional(readOnly = true)

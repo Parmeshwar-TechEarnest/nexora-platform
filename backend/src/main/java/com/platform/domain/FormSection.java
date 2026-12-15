@@ -27,6 +27,9 @@ public class FormSection {
 	@Column(name = "section_position", nullable = false)
 	private int position;
 
+	@Column(columnDefinition = "TEXT")
+	private String annotation;
+
 	public UUID getId() {
 		return id;
 	}
@@ -57,6 +60,14 @@ public class FormSection {
 
 	public void setPosition(int position) {
 		this.position = position;
+	}
+
+	public String getAnnotation() {
+		return annotation;
+	}
+
+	public void setAnnotation(String annotation) {
+		this.annotation = annotation;
 	}
 
 }

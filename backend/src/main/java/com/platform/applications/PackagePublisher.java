@@ -652,17 +652,26 @@ public class PackagePublisher {
 			if (!labels.add(label.toLowerCase(Locale.ROOT))) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The question " + label + " is already on this item");
 			}
-			if (question.type() == FieldType.REFERENCE || question.type() == FieldType.JOURNAL) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A catalog question is text, a number, a date, a choice, or true/false");
+			if (question.type() == FieldType.JOURNAL || question.type() == FieldType.DATE_TIME) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A catalog variable is text, number, date, choice, true/false, or a reference");
 			}
 			List<String> choices = List.of();
 			if (question.type() == FieldType.CHOICE) {
 				choices = question.choices() == null ? List.of() : question.choices().stream().map(String::trim).filter(choice -> !choice.isBlank()).toList();
 				if (choices.isEmpty()) {
-					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A choice question needs at least one option");
+					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A choice variable needs at least one option");
 				}
 			}
-			questions.add(new PackageDocument.QuestionSpec(label, question.type(), question.required(), choices));
+			String referenceTable = null;
+			if (question.type() == FieldType.REFERENCE) {
+				referenceTable = question.referenceTable() == null ? "" : question.referenceTable().trim();
+				if (referenceTable.isBlank()) {
+					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reference variable needs a target table");
+				}
+			} else if (question.referenceTable() != null && !question.referenceTable().isBlank()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only reference variables set a target table");
+			}
+			questions.add(new PackageDocument.QuestionSpec(label, question.type(), question.required(), choices, referenceTable));
 		}
 		return questions;
 	}

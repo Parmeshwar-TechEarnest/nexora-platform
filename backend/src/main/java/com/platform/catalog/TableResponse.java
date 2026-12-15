@@ -31,7 +31,8 @@ public record TableResponse(
 			String referenceTableLabel,
 			JournalKind journalKind,
 			ReferenceTarget referenceTarget,
-			boolean inherited
+			boolean inherited,
+			String helpText
 	) {
 	}
 

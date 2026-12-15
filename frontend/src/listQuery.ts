@@ -15,6 +15,8 @@ export type Condition = {
   field: string;
   operator: Operator;
   value: string;
+  /** When true, OR with the previous condition (same group). Otherwise AND starts a new group. */
+  or?: boolean;
 };
 
 export type SortState = {
@@ -45,12 +47,20 @@ export function needsValue(operator: Operator): boolean {
 
 export function describe(condition: Condition, fields: FieldDefinition[]): string {
   const label = fields.find((field) => field.name === condition.field)?.label ?? condition.field;
-  return needsValue(condition.operator) ? `${label} ${condition.operator} ${condition.value}` : `${label} ${condition.operator}`;
+  return needsValue(condition.operator)
+    ? `${label} ${condition.operator} ${describeValue(condition)}`
+    : `${label} ${condition.operator}`;
 }
 
-function matches(condition: Condition, field: FieldDefinition, text: string): boolean {
+const ME = "__me__";
+
+function matches(condition: Condition, field: FieldDefinition, text: string, rawValue: string, meUserId: string | null): boolean {
   const left = text.trim().toLowerCase();
   const right = condition.value.trim().toLowerCase();
+  if ((condition.operator === "is" || condition.operator === "is not") && condition.value.trim() === ME) {
+    const mine = meUserId != null && rawValue.trim() === meUserId;
+    return condition.operator === "is" ? mine : !mine;
+  }
   switch (condition.operator) {
     case "is empty":
       return left === "";
@@ -61,9 +71,9 @@ function matches(condition: Condition, field: FieldDefinition, text: string): bo
     case "starts with":
       return left.startsWith(right);
     case "is":
-      return sameValue(field, left, right);
+      return sameValue(field, left, right) || (field.type === "REFERENCE" && rawValue.trim().toLowerCase() === right);
     case "is not":
-      return !sameValue(field, left, right);
+      return !(sameValue(field, left, right) || (field.type === "REFERENCE" && rawValue.trim().toLowerCase() === right));
     case "greater than":
       return compareValues(field, left, right) > 0;
     case "less than":
@@ -91,6 +101,24 @@ function compareValues(field: FieldDefinition, left: string, right: string): num
   return left.localeCompare(right, undefined, { numeric: true });
 }
 
+/** Groups are AND'd; conditions with {@code or: true} are OR'd within a group (same as reports). */
+export function conditionGroups(conditions: Condition[]): Condition[][] {
+  const groups: Condition[][] = [];
+  let current: Condition[] = [];
+  for (const condition of conditions) {
+    if (current.length === 0 || condition.or) {
+      current.push(condition);
+    } else {
+      groups.push(current);
+      current = [condition];
+    }
+  }
+  if (current.length > 0) {
+    groups.push(current);
+  }
+  return groups;
+}
+
 export function filterRecords(
   records: DataRecord[],
   fields: FieldDefinition[],
@@ -98,12 +126,18 @@ export function filterRecords(
   search: string,
   columns: FieldDefinition[],
   cell: CellText,
+  meUserId: string | null = null,
 ): DataRecord[] {
   const needle = search.trim().toLowerCase();
+  const groups = conditionGroups(conditions);
   return records.filter((record) => {
-    for (const condition of conditions) {
-      const field = fields.find((item) => item.name === condition.field);
-      if (!field || !matches(condition, field, cell(field, record))) {
+    for (const group of groups) {
+      const any = group.some((condition) => {
+        const field = fields.find((item) => item.name === condition.field);
+        const raw = record.values[condition.field] ?? "";
+        return Boolean(field && matches(condition, field, cell(field, record), raw, meUserId));
+      });
+      if (!any) {
         return false;
       }
     }
@@ -112,6 +146,13 @@ export function filterRecords(
     }
     return columns.some((field) => cell(field, record).toLowerCase().includes(needle));
   });
+}
+
+export function describeValue(condition: Condition): string {
+  if (condition.value === ME) {
+    return "Me";
+  }
+  return condition.value;
 }
 
 export function sortRecords(records: DataRecord[], fields: FieldDefinition[], sort: SortState, cell: CellText): DataRecord[] {

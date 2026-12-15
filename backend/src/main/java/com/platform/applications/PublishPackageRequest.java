@@ -197,8 +197,12 @@ public record PublishPackageRequest(
 			@NotBlank @Size(max = 200) String label,
 			@NotNull com.platform.domain.FieldType type,
 			boolean required,
-			List<String> choices
+			List<String> choices,
+			@Size(max = 200) String referenceTable
 	) {
+		public QuestionSpec(String label, com.platform.domain.FieldType type, boolean required, List<String> choices) {
+			this(label, type, required, choices, null);
+		}
 	}
 
 	public record FulfillmentSpec(

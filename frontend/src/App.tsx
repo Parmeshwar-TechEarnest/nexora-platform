@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { fetchBranding } from "./api";
 import { AuthProvider, useAuth } from "./auth";
+import { resolveDefaultHome } from "./branding";
 import { PortalPage } from "./pages/PortalPage";
 import { PayrollPage } from "./pages/PayrollPage";
 import { HrisPage } from "./pages/HrisPage";
@@ -7,6 +10,7 @@ import { CatalogPage } from "./pages/CatalogPage";
 import { InboxPage } from "./pages/InboxPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { AdminHomePage } from "./pages/AdminHomePage";
+import { BrandingPage } from "./pages/BrandingPage";
 import { PortalAdminPage } from "./pages/PortalAdminPage";
 import { JourneyDesignerPage } from "./pages/JourneyDesignerPage";
 import { HomePage } from "./pages/HomePage";
@@ -23,6 +27,7 @@ import { SignOnPage } from "./pages/SignOnPage";
 import { JobsPage } from "./pages/JobsPage";
 import { IntegrationPage } from "./pages/IntegrationPage";
 import { ApiKeysPage } from "./pages/ApiKeysPage";
+import { CatalogStudioPage } from "./pages/CatalogStudioPage";
 import { StudioHomePage } from "./pages/StudioHomePage";
 import { TableBuilderPage } from "./pages/TableBuilderPage";
 import { TablePage } from "./pages/TablePage";
@@ -30,14 +35,40 @@ import { TablesPage } from "./pages/TablesPage";
 
 function RootRedirect() {
   const { status, user } = useAuth();
+  const [target, setTarget] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      setTarget(null);
+      return;
+    }
+    let active = true;
+    fetchBranding()
+      .then((branding) => {
+        if (active) {
+          setTarget(resolveDefaultHome(user, branding));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setTarget(resolveDefaultHome(user, null));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
   if (status === "checking") {
     return <p className="page-status">Loading…</p>;
   }
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  const staff = user.roles.includes("ADMIN") || user.roles.includes("HR_AGENT");
-  return <Navigate to={user.roles.includes("EMPLOYEE") && !staff ? "/portal" : "/home"} replace />;
+  if (!target) {
+    return <p className="page-status">Loading…</p>;
+  }
+  return <Navigate to={target} replace />;
 }
 
 export default function App() {
@@ -51,9 +82,11 @@ export default function App() {
           <Route path="/" element={<RootRedirect />} />
           <Route path="/home" element={<HomePage />} />
           <Route path="/admin" element={<AdminHomePage />} />
+          <Route path="/admin/branding" element={<BrandingPage />} />
           <Route path="/admin/portal" element={<PortalAdminPage />} />
           <Route path="/admin/journeys" element={<JourneyDesignerPage />} />
           <Route path="/studio" element={<StudioHomePage />} />
+          <Route path="/studio/catalog" element={<CatalogStudioPage />} />
           <Route path="/portal" element={<PortalPage />} />
           <Route path="/apps/hrsd" element={<HrsdPage />} />
           <Route path="/apps/payroll" element={<PayrollPage />} />

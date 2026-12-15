@@ -144,7 +144,10 @@ public record PackageDocument(
 		}
 	}
 
-	public record QuestionSpec(String label, FieldType type, boolean required, List<String> choices) {
+	public record QuestionSpec(String label, FieldType type, boolean required, List<String> choices, String referenceTable) {
+		public QuestionSpec(String label, FieldType type, boolean required, List<String> choices) {
+			this(label, type, required, choices, null);
+		}
 	}
 
 	public record FulfillmentSpec(String shortDescription, String assignmentGroup, String targetTable) {

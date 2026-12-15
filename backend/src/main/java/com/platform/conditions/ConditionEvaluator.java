@@ -1,5 +1,6 @@
 package com.platform.conditions;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -23,18 +24,50 @@ public final class ConditionEvaluator {
 		return !"is empty".equals(operator) && !"is not empty".equals(operator);
 	}
 
+	/**
+	 * Groups are AND'd; conditions joined with {@code or=true} are OR'd within a group
+	 * (same shape as list filters and reports).
+	 */
 	public static boolean matchesAll(Collection<Condition> conditions, Map<String, String> values, ConditionContext context) {
 		if (conditions == null || conditions.isEmpty()) {
 			return false;
 		}
 		ConditionContext safe = context == null ? ConditionContext.empty() : context;
 		Map<String, String> row = values == null ? Map.of() : values;
-		for (Condition condition : conditions) {
-			if (!matches(condition, row, safe)) {
+		for (List<Condition> group : groups(conditions)) {
+			boolean any = false;
+			for (Condition condition : group) {
+				if (matches(condition, row, safe)) {
+					any = true;
+					break;
+				}
+			}
+			if (!any) {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	public static List<List<Condition>> groups(Collection<Condition> conditions) {
+		List<List<Condition>> groups = new ArrayList<>();
+		if (conditions == null || conditions.isEmpty()) {
+			return groups;
+		}
+		List<Condition> current = new ArrayList<>();
+		for (Condition condition : conditions) {
+			if (current.isEmpty() || condition.orJoin()) {
+				current.add(condition);
+			} else {
+				groups.add(current);
+				current = new ArrayList<>();
+				current.add(condition);
+			}
+		}
+		if (!current.isEmpty()) {
+			groups.add(current);
+		}
+		return groups;
 	}
 
 	public static boolean matches(Condition condition, Map<String, String> values, ConditionContext context) {

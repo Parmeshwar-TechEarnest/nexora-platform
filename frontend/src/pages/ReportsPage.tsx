@@ -18,6 +18,7 @@ export function ReportsPage() {
   const [conditionField, setConditionField] = useState("");
   const [conditionOperator, setConditionOperator] = useState<Operator>("contains");
   const [conditionValue, setConditionValue] = useState("");
+  const [conditionOr, setConditionOr] = useState(false);
   const [conditions, setConditions] = useState<ReportCondition[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,6 +59,7 @@ export function ReportsPage() {
           setConditionField("");
         }
         setConditionValue("");
+        setConditionOr(false);
         setConditions([]);
       })
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to load the table"));
@@ -80,9 +82,15 @@ export function ReportsPage() {
     setError(null);
     setConditions((current) => [
       ...current,
-      { field: conditionField, operator: conditionOperator, value: needsValue(conditionOperator) ? conditionValue.trim() : "" },
+      {
+        field: conditionField,
+        operator: conditionOperator,
+        value: needsValue(conditionOperator) ? conditionValue.trim() : "",
+        or: current.length > 0 && conditionOr,
+      },
     ]);
     setConditionValue("");
+    setConditionOr(false);
   }
 
   async function onCreate(event: FormEvent<HTMLFormElement>) {
@@ -146,6 +154,13 @@ export function ReportsPage() {
       : `${label} ${condition.operator}`;
   }
 
+  function describeJoin(condition: ReportCondition, index: number): string {
+    if (index === 0) {
+      return "";
+    }
+    return condition.or ? "OR " : "AND ";
+  }
+
   return (
     <AppShell workspace="admin">
       <div className="list-banner hr-banner">
@@ -176,6 +191,20 @@ export function ReportsPage() {
           </div>
         </div>
         <div className="row g-2 align-items-end mt-2">
+          <div className="col-md-2">
+            <label className="form-label" htmlFor="report-junction">Join</label>
+            <select
+              id="report-junction"
+              className="form-select form-select-sm"
+              data-filter-junction="true"
+              value={conditions.length === 0 ? "and" : (conditionOr ? "or" : "and")}
+              disabled={conditions.length === 0}
+              onChange={(event) => setConditionOr(event.target.value === "or")}
+            >
+              <option value="and">AND</option>
+              <option value="or">OR</option>
+            </select>
+          </div>
           <div className="col-md-3">
             <label className="form-label" htmlFor="report-field">Field</label>
             <select
@@ -197,7 +226,7 @@ export function ReportsPage() {
               ))}
             </select>
           </div>
-          <div className="col-md-3">
+          <div className="col-md-2">
             <label className="form-label" htmlFor="report-operator">Operator</label>
             <select
               id="report-operator"
@@ -211,7 +240,7 @@ export function ReportsPage() {
               ))}
             </select>
           </div>
-          <div className="col-md-4">
+          <div className="col-md-3">
             <label className="form-label" htmlFor="report-value">Value</label>
             <input
               id="report-value"
@@ -229,14 +258,17 @@ export function ReportsPage() {
           </div>
         </div>
         {conditions.length > 0 ? (
-          <ul className="mt-3 mb-0">
+          <ul className="mt-3 mb-0" data-filter-breadcrumb="true">
             {conditions.map((condition, index) => (
               <li key={`${condition.field}-${index}`}>
+                {describeJoin(condition, index)}
                 {describe(condition, filterable)}{" "}
                 <button
                   className="btn btn-link btn-sm p-0"
                   type="button"
-                  onClick={() => setConditions((current) => current.filter((_, item) => item !== index))}
+                  onClick={() => setConditions((current) => current
+                    .filter((_, item) => item !== index)
+                    .map((item, itemIndex) => (itemIndex === 0 ? { ...item, or: false } : item)))}
                 >
                   Remove
                 </button>
@@ -244,7 +276,7 @@ export function ReportsPage() {
             ))}
           </ul>
         ) : (
-          <p className="text-muted small mt-3 mb-0">No filter yet — the report counts every row you can read on that table.</p>
+          <p className="text-muted small mt-3 mb-0">No filter yet — the report counts every row you can read on that table. AND/OR groups match the list filter bar.</p>
         )}
       </form>
       <section className="panel">
@@ -258,7 +290,7 @@ export function ReportsPage() {
                   <span className="hr-case-for">{report.tableLabel}</span>
                   {report.conditions?.length ? (
                     <span className="hr-case-for">
-                      {report.conditions.map((condition) => `${condition.field} ${condition.operator} ${condition.value}`).join("; ")}
+                      {report.conditions.map((condition, index) => `${index === 0 ? "" : condition.or ? " OR " : " AND "}${condition.field} ${condition.operator} ${condition.value}`).join("")}
                     </span>
                   ) : null}
                 </div>

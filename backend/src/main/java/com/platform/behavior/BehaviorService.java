@@ -602,6 +602,12 @@ public class BehaviorService {
 		FieldDefinition field = field(fields, label);
 		String raw = values.getOrDefault(field.getName(), "").trim();
 		if (raw.isEmpty()) {
+			if ("manager".equals(field.getName()) || "Manager".equalsIgnoreCase(field.getLabel())) {
+				throw new ResponseStatusException(
+						HttpStatus.BAD_REQUEST,
+						"Set a manager for this employee in People or on their Employee profile before starting leave"
+				);
+			}
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a person for " + field.getLabel());
 		}
 		UUID id;

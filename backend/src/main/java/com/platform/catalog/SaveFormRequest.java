@@ -12,8 +12,14 @@ public record SaveFormRequest(
 
 	public record SectionRequest(
 			@NotNull String name,
-			@NotNull List<String> fields
+			@NotNull List<String> fields,
+			String annotation
 	) {
+
+		public SectionRequest(String name, List<String> fields) {
+			this(name, fields, null);
+		}
+
 	}
 
 }

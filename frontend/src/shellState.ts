@@ -22,7 +22,25 @@ function write(key: string, value: unknown): void {
 }
 
 export function loadFavorites(owner: string): Bookmark[] {
-  return read<Bookmark[]>(storageKey(owner, "favorites"), []);
+  const current = read<Bookmark[]>(storageKey(owner, "favorites"), []);
+  if (current.length > 0) {
+    return current;
+  }
+  // NAV-1: favorites moved from per-workspace keys to one key per person.
+  const merged: Bookmark[] = [];
+  const seen = new Set<string>();
+  for (const workspace of ["work", "admin", "studio"]) {
+    for (const item of read<Bookmark[]>(storageKey(`${owner}:${workspace}`, "favorites"), [])) {
+      if (!seen.has(item.to)) {
+        seen.add(item.to);
+        merged.push(item);
+      }
+    }
+  }
+  if (merged.length > 0) {
+    write(storageKey(owner, "favorites"), merged);
+  }
+  return merged;
 }
 
 export function saveFavorites(owner: string, favorites: Bookmark[]): void {

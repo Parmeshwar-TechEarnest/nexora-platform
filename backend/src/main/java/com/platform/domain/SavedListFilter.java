@@ -34,6 +34,9 @@ public class SavedListFilter {
 	@Column(nullable = false)
 	private String conditions;
 
+	@Column(nullable = false)
+	private boolean shared;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -83,6 +86,14 @@ public class SavedListFilter {
 
 	public void setConditions(String conditions) {
 		this.conditions = conditions;
+	}
+
+	public boolean isShared() {
+		return shared;
+	}
+
+	public void setShared(boolean shared) {
+		this.shared = shared;
 	}
 
 	public Instant getCreatedAt() {

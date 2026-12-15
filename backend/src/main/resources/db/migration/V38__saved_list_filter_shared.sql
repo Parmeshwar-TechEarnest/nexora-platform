@@ -1,0 +1,2 @@
+ALTER TABLE saved_list_filter
+    ADD COLUMN shared BOOLEAN NOT NULL DEFAULT FALSE;

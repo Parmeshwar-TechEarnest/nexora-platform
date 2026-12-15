@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { fetchTable, saveForm, saveListLayout, saveRelatedLists } from "../api";
 import type { DataTable, FieldDefinition, FormLayout, ListLayout, RelatedListDefinition, TableSummary } from "../api";
 
-type SectionDraft = { key: string; name: string; fields: string[] };
+type SectionDraft = { key: string; name: string; fields: string[]; annotation: string };
 type RelatedDraft = { key: string; label: string; relatedTableId: string; referenceField: string };
 
 export function TableLayoutEditor({
@@ -33,7 +33,12 @@ export function TableLayoutEditor({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setSections(form.sections.map((section) => ({ key: crypto.randomUUID(), name: section.name, fields: [...section.fields] })));
+    setSections(form.sections.map((section) => ({
+      key: crypto.randomUUID(),
+      name: section.name,
+      fields: [...section.fields],
+      annotation: section.annotation ?? "",
+    })));
     setColumns([...list.columns]);
     setSortField(list.sortField ?? "");
     setSortDirection(list.sortDirection);
@@ -81,7 +86,11 @@ export function TableLayoutEditor({
     setError(null);
     try {
       await saveForm(table.id, {
-        sections: sections.map((section) => ({ name: section.name.trim(), fields: section.fields })),
+        sections: sections.map((section) => ({
+          name: section.name.trim(),
+          fields: section.fields,
+          annotation: section.annotation.trim() || null,
+        })),
       });
       await saveListLayout(table.id, {
         columns,
@@ -132,6 +141,17 @@ export function TableLayoutEditor({
               <button className="btn btn-outline-secondary" type="button" onClick={() => setSections((current) => move(current.map((item) => item.key), sectionIndex, 1).map((key) => current.find((item) => item.key === key)!))}>Down</button>
               <button className="btn btn-outline-secondary" type="button" disabled={sections.length === 1} onClick={() => setSections((current) => current.filter((item) => item.key !== section.key))}>Remove</button>
             </div>
+            <div className="col-12">
+              <label className="form-label" htmlFor={`annotation-${section.key}`}>Section annotation</label>
+              <textarea
+                id={`annotation-${section.key}`}
+                className="form-control"
+                rows={2}
+                placeholder="Optional note shown above this section’s fields"
+                value={section.annotation}
+                onChange={(event) => setSections((current) => current.map((item) => item.key === section.key ? { ...item, annotation: event.target.value } : item))}
+              />
+            </div>
           </div>
           <ul className="mt-3 mb-2">
             {section.fields.map((name, fieldIndex) => (
@@ -161,7 +181,7 @@ export function TableLayoutEditor({
           </select>
         </div>
       ))}
-      <button className="btn btn-outline-secondary" type="button" onClick={() => setSections((current) => [...current, { key: crypto.randomUUID(), name: "", fields: [] }])}>
+      <button className="btn btn-outline-secondary" type="button" onClick={() => setSections((current) => [...current, { key: crypto.randomUUID(), name: "", fields: [], annotation: "" }])}>
         Add section
       </button>
 

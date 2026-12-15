@@ -38,6 +38,13 @@ class ConditionSqlTest {
 		assertEquals("1 = 0", ConditionSql.andAll(List.of(new Condition("missing", "is", "x")), context, fields).sql());
 		assertEquals("1 = 0", ConditionSql.andAll(List.of(new Condition("hack;drop", "is", "x")), context, Set.of("hack;drop")).sql());
 		assertFalse(ConditionSql.andAll(List.of(new Condition("hack;drop", "is", "x")), context, Set.of("hack;drop")).sql().contains("drop"));
+
+		SqlPredicate orGroup = ConditionSql.andAll(List.of(
+				new Condition("category", "is", "Access", false),
+				new Condition("category", "is", "Hardware", true)
+		), context, fields);
+		assertTrue(orGroup.sql().contains(" OR "));
+		assertEquals(List.of("Access", "Hardware"), orGroup.args());
 	}
 
 }

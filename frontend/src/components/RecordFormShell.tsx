@@ -96,20 +96,19 @@ export function RecordFormShell({
 
       <form id="record-form" className="zoho-create-form" noValidate onSubmit={onSubmit}>
         {formError ? <div className="alert alert-danger py-2 mx-4 mt-3 mb-0">{formError}</div> : null}
-        <div className="zoho-create-layout">
+        <div className={`zoho-create-layout${related ? " has-activity" : ""}`}>
           <div className="zoho-create-fields">{children}</div>
+          {related ? <div className="zoho-record-side">{related}</div> : null}
         </div>
       </form>
-
-      {related}
     </div>
   );
 }
 
-export function RecordFormSection({ title, children }: { title: string; children: ReactNode }) {
+export function RecordFormSection({ title, children, hideTitle = false }: { title: string; children: ReactNode; hideTitle?: boolean }) {
   return (
-    <section className="zoho-create-section">
-      <h2 className="zoho-create-section-title">{title}</h2>
+    <section className="zoho-create-section" data-form-section={title}>
+      {hideTitle ? null : <h2 className="zoho-create-section-title">{title}</h2>}
       <div className="zoho-create-grid">{children}</div>
     </section>
   );

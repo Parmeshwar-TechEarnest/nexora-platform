@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { fetchApplications, fetchTables } from "../api";
-import type { InstallableApp, TableSummary } from "../api";
+import { fetchApplications, fetchBranding, fetchTables } from "../api";
+import type { InstallableApp, InstanceBranding, TableSummary } from "../api";
 import { useAuth } from "../auth";
+import { applyBrandingToDocument, defaultBranding } from "../branding";
+import { allMenuFindsCoreTargets, buildNavigatorSections, filterNavigatorSections } from "../navigatorCatalog";
+import type { NavigatorModule } from "../navigatorCatalog";
 import { loadCollapsed, loadFavorites, loadHistory, loadNavigatorOpen, pushHistory, saveCollapsed, saveFavorites, saveNavigatorOpen } from "../shellState";
 import type { Bookmark } from "../shellState";
 import { workspaceHome, workspaceLabel } from "../workspace";
 import type { Workspace } from "../workspace";
 import { GlobalSearch } from "./GlobalSearch";
 
-type Module = { label: string; to: string };
-type Section = { name: string; modules: Module[] };
 type NavigatorTab = "all" | "favorites" | "history";
 
 export function AppShell({ children, workspace = "work" }: { children: ReactNode; workspace?: Workspace }) {
@@ -19,10 +20,11 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
   const location = useLocation();
   const [tables, setTables] = useState<TableSummary[]>([]);
   const [apps, setApps] = useState<InstallableApp[]>([]);
+  const [branding, setBranding] = useState<InstanceBranding>(() => defaultBranding());
   const [filter, setFilter] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [tab, setTab] = useState<NavigatorTab>("all");
-  const owner = user ? `${user.instance.slug}:${user.username}:${workspace}` : `anonymous:${workspace}`;
+  const owner = user ? `${user.instance.slug}:${user.username}` : "anonymous";
   const [favorites, setFavorites] = useState<Bookmark[]>(() => loadFavorites(owner));
   const [history, setHistory] = useState<Bookmark[]>(() => loadHistory(owner));
   const [collapsed, setCollapsed] = useState<string[]>(() => loadCollapsed(owner));
@@ -39,109 +41,26 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
     if (!user) {
       return;
     }
-    if (workspace === "admin") {
-      fetchApplications().then(setApps).catch(() => setApps([]));
-      setTables([]);
-      return;
-    }
-    if (workspace === "studio") {
-      fetchTables().then(setTables).catch(() => setTables([]));
-      setApps([]);
-      return;
-    }
+    // All-menu needs tables + apps in every workspace so Catalog, Incidents, and People stay findable.
     fetchTables().then(setTables).catch(() => setTables([]));
     fetchApplications().then(setApps).catch(() => setApps([]));
+    fetchBranding()
+      .then((next) => {
+        setBranding(next);
+        applyBrandingToDocument(next);
+      })
+      .catch(() => {
+        const fallback = defaultBranding();
+        setBranding(fallback);
+        applyBrandingToDocument(fallback);
+      });
   }, [user, location.pathname, workspace]);
 
-  const sections = useMemo<Section[]>(() => {
+  const sections = useMemo(() => {
     if (!user) {
       return [];
     }
-    if (workspace === "admin") {
-      if (user.role !== "ADMIN") {
-        return [];
-      }
-      return [
-        {
-          name: "Admin Workspace",
-          modules: [
-            { label: "Overview", to: "/admin" },
-            { label: "Install applications", to: "/admin" },
-            { label: "Portal designer", to: "/admin/portal" },
-            { label: "Journey designer", to: "/admin/journeys" },
-          ],
-        },
-        {
-          name: "User Administration",
-          modules: [
-            { label: "Users", to: "/people" },
-            { label: "Groups", to: "/groups" },
-          ],
-        },
-        {
-          name: "Instance settings",
-          modules: [
-            { label: "System Properties", to: "/properties" },
-            { label: "Single sign-on", to: "/sign-on" },
-            { label: "Scheduled Jobs", to: "/jobs" },
-            { label: "Outbound Integration", to: "/integration" },
-            { label: "API keys", to: "/api-keys" },
-            { label: "Reports", to: "/reports" },
-          ],
-        },
-      ];
-    }
-    if (workspace === "studio") {
-      if (user.role !== "ADMIN") {
-        return [];
-      }
-      const dictionary: Module[] = [
-        { label: "Studio home", to: "/studio" },
-        { label: "Tables", to: "/tables" },
-        { label: "Create New", to: "/tables/new" },
-      ];
-      const byApplication = new Map<string, Module[]>();
-      for (const table of tables) {
-        const modules = byApplication.get(table.applicationName) ?? [];
-        modules.push({ label: table.label, to: `/studio/tables/${table.id}` });
-        byApplication.set(table.applicationName, modules);
-      }
-      const result: Section[] = [{ name: "Dictionary", modules: dictionary }];
-      for (const [name, modules] of byApplication) {
-        result.push({ name, modules });
-      }
-      return result;
-    }
-    const installed = apps
-      .filter((app) => app.installed && app.licensed && (app.code === "HRSD" || app.code === "PAYR" || app.code === "HRIS"))
-      .map((app) => ({
-        label: app.name,
-        to: app.code === "PAYR" ? "/apps/payroll" : app.code === "HRIS" ? "/apps/hris" : "/apps/hrsd",
-      }));
-    const result: Section[] = [
-      {
-        name: "Self-Service",
-        modules: [
-          { label: "Employee Center", to: "/portal" },
-          { label: "Home", to: "/home" },
-          { label: "Service Catalog", to: "/catalog" },
-          { label: "Inbox", to: "/inbox" },
-          { label: "Password", to: "/password" },
-          { label: "Authenticator", to: "/mfa" },
-          ...installed,
-        ],
-      },
-    ];
-    const byApplication = new Map<string, Module[]>();
-    for (const table of tables) {
-      const modules = byApplication.get(table.applicationName) ?? [];
-      modules.push({ label: table.label, to: `/tables/${table.id}` });
-      byApplication.set(table.applicationName, modules);
-    }
-    for (const [name, modules] of byApplication) {
-      result.push({ name, modules });
-    }
-    return result;
+    return buildNavigatorSections(workspace, user, tables, apps);
   }, [apps, tables, user, workspace]);
 
   const flat = useMemo(
@@ -156,20 +75,11 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
     }
   }, [flat, location.pathname, owner, user]);
 
-  const query = filter.trim().toLowerCase();
-  const visible = useMemo(
-    () => sections
-      .map((section) => ({
-        ...section,
-        modules: section.modules.filter((module) => `${section.name} ${module.label}`.toLowerCase().includes(query)),
-      }))
-      .filter((section) => section.modules.length > 0),
-    [query, sections],
-  );
-
+  const visible = useMemo(() => filterNavigatorSections(sections, filter), [filter, sections]);
+  const coreTargets = useMemo(() => allMenuFindsCoreTargets(sections), [sections]);
   const favoriteTargets = new Set(favorites.map((item) => item.to));
 
-  function toggleFavorite(module: Module) {
+  function toggleFavorite(module: NavigatorModule) {
     const next = favoriteTargets.has(module.to)
       ? favorites.filter((item) => item.to !== module.to)
       : [...favorites, { to: module.to, label: module.label }];
@@ -189,11 +99,11 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
     saveNavigatorOpen(owner, next);
   }
 
-  function renderLink(module: Module, key: string) {
+  function renderLink(module: NavigatorModule, key: string) {
     const starred = favoriteTargets.has(module.to);
     return (
       <li key={key}>
-        <Link className={location.pathname === module.to ? "is-active" : undefined} to={module.to}>
+        <Link className={location.pathname === module.to ? "is-active" : undefined} to={module.to} data-nav-module={module.label}>
           {module.label}
         </Link>
         <button
@@ -201,6 +111,7 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
           type="button"
           aria-label={starred ? `Remove ${module.label} from favorites` : `Add ${module.label} to favorites`}
           aria-pressed={starred}
+          data-nav-favorite={module.label}
           onClick={() => toggleFavorite(module)}
         >
           {starred ? "★" : "☆"}
@@ -231,7 +142,7 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
           <span />
           <span />
         </button>
-        <Link className="sn-logo" to={home}>Platform</Link>
+        <Link className="sn-logo" to={home} data-brand-logo="true">{branding.logoText || "Nexora"}</Link>
         <span className="sn-instance">{user.instance.name}</span>
         <span className="sn-workspace-label" aria-label="Current workspace">{workspaceLabel(workspace)}</span>
         <GlobalSearch modules={flat} />
@@ -273,7 +184,14 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
       </header>
       <div className="sn-body">
         {navigatorOpen ? (
-          <nav className="sn-nav" aria-label="Application navigator">
+          <nav
+            className="sn-nav"
+            aria-label="Application navigator"
+            data-nav-ready="true"
+            data-nav-has-catalog={coreTargets.catalog ? "true" : "false"}
+            data-nav-has-people={coreTargets.people ? "true" : "false"}
+            data-nav-has-incidents={coreTargets.incidents ? "true" : "false"}
+          >
             <div className="sn-nav-tabs" role="tablist">
               {(["all", "favorites", "history"] as NavigatorTab[]).map((name) => (
                 <button key={name} type="button" role="tab" aria-selected={tab === name} className={tab === name ? "is-active" : undefined} onClick={() => setTab(name)}>
@@ -289,8 +207,10 @@ export function AppShell({ children, workspace = "work" }: { children: ReactNode
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
                   aria-label="Filter navigator"
+                  data-nav-filter="true"
                 />
                 {visible.map((section) => {
+                  const query = filter.trim();
                   const closed = query === "" && collapsed.includes(section.name);
                   return (
                     <section key={section.name}>

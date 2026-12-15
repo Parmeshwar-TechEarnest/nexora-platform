@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,6 +54,36 @@ class ConditionEvaluatorTest {
 				Map.of("published", "Yes"),
 				ConditionContext.empty()
 		));
+	}
+
+	@Test
+	void orGroupsMatchLikeReportFilters() {
+		List<Condition> query = List.of(
+				new Condition("state", "is", "New", false),
+				new Condition("state", "is", "In Progress", true),
+				new Condition("priority", "is", "1 - Critical", false)
+		);
+		assertTrue(ConditionEvaluator.matchesAll(
+				query,
+				Map.of("state", "New", "priority", "1 - Critical"),
+				ConditionContext.empty()
+		));
+		assertTrue(ConditionEvaluator.matchesAll(
+				query,
+				Map.of("state", "In Progress", "priority", "1 - Critical"),
+				ConditionContext.empty()
+		));
+		assertFalse(ConditionEvaluator.matchesAll(
+				query,
+				Map.of("state", "Closed", "priority", "1 - Critical"),
+				ConditionContext.empty()
+		));
+		assertFalse(ConditionEvaluator.matchesAll(
+				query,
+				Map.of("state", "New", "priority", "4 - Low"),
+				ConditionContext.empty()
+		));
+		assertEquals(2, ConditionEvaluator.groups(query).size());
 	}
 
 }

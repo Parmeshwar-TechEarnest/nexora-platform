@@ -32,8 +32,8 @@ public class ListFilterService {
 	@Transactional(readOnly = true)
 	public List<ListFilterResponse> list(PlatformPrincipal principal, UUID tableId) {
 		catalogService.requireReadable(principal, tableId);
-		return filterRepository.findByUserIdAndTableIdOrderByNameAsc(principal.getUserId(), tableId).stream()
-				.map(this::response)
+		return filterRepository.findVisible(principal.getUserId(), tableId).stream()
+				.map(filter -> response(principal, filter))
 				.toList();
 	}
 
@@ -51,7 +51,12 @@ public class ListFilterService {
 		if (conditions.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add a filter first");
 		}
-		if (filterRepository.existsByUserIdAndTableIdAndNameIgnoreCase(principal.getUserId(), tableId, name)) {
+		boolean shared = Boolean.TRUE.equals(request.shared());
+		if (shared) {
+			if (filterRepository.existsByTableIdAndSharedTrueAndNameIgnoreCase(tableId, name)) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That shared filter name is already used");
+			}
+		} else if (filterRepository.existsByUserIdAndTableIdAndNameIgnoreCase(principal.getUserId(), tableId, name)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That filter name is already used");
 		}
 		List<FieldDefinition> fields = catalogService.fieldsOf(table);
@@ -62,16 +67,17 @@ public class ListFilterService {
 		filter.setUserId(principal.getUserId());
 		filter.setTable(table);
 		filter.setName(name);
+		filter.setShared(shared);
 		filter.setConditions(json.writeValueAsString(new FilterDocument(stored)));
 		filter.setCreatedAt(Instant.now());
 		filterRepository.save(filter);
-		return new ListFilterResponse(filter.getId(), filter.getName(), stored);
+		return response(principal, filter);
 	}
 
 	@Transactional
 	public ListFilterResponse rename(PlatformPrincipal principal, UUID tableId, UUID filterId, RenameListFilterRequest request) {
 		catalogService.requireReadable(principal, tableId);
-		SavedListFilter filter = owned(principal, tableId, filterId);
+		SavedListFilter filter = manageable(principal, tableId, filterId);
 		String name = request == null || request.name() == null ? "" : request.name().trim();
 		if (name.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
@@ -79,23 +85,38 @@ public class ListFilterService {
 		if (name.length() > 80) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name must be 80 characters or fewer");
 		}
-		if (filterRepository.existsByUserIdAndTableIdAndNameIgnoreCaseAndIdNot(principal.getUserId(), tableId, name, filter.getId())) {
+		if (filter.isShared()) {
+			if (filterRepository.existsByTableIdAndSharedTrueAndNameIgnoreCaseAndIdNot(tableId, name, filter.getId())) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That shared filter name is already used");
+			}
+		} else if (filterRepository.existsByUserIdAndTableIdAndNameIgnoreCaseAndIdNot(principal.getUserId(), tableId, name, filter.getId())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That filter name is already used");
 		}
 		filter.setName(name);
-		return response(filter);
+		return response(principal, filter);
 	}
 
 	@Transactional
 	public void delete(PlatformPrincipal principal, UUID tableId, UUID filterId) {
 		catalogService.requireReadable(principal, tableId);
-		filterRepository.delete(owned(principal, tableId, filterId));
+		filterRepository.delete(manageable(principal, tableId, filterId));
 	}
 
-	private SavedListFilter owned(PlatformPrincipal principal, UUID tableId, UUID filterId) {
+	private SavedListFilter manageable(PlatformPrincipal principal, UUID tableId, UUID filterId) {
 		SavedListFilter filter = filterRepository.findById(filterId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Filter not found"));
-		if (!filter.getUserId().equals(principal.getUserId()) || !filter.getTable().getId().equals(tableId)) {
+		if (!filter.getTable().getId().equals(tableId)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Filter not found");
+		}
+		boolean owner = filter.getUserId().equals(principal.getUserId());
+		boolean admin = principal.getRoles().contains("ADMIN") || "ADMIN".equals(principal.getRole());
+		if (filter.isShared()) {
+			if (!owner && !admin) {
+				throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owner or an admin can change a shared filter");
+			}
+			return filter;
+		}
+		if (!owner) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Filter not found");
 		}
 		return filter;
@@ -115,13 +136,17 @@ public class ListFilterService {
 		if (ConditionEvaluator.requiresValue(operator) && value.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a value to filter by");
 		}
-		return new FilterCondition(field.getName(), operator, value);
+		boolean or = condition != null && Boolean.TRUE.equals(condition.or());
+		return new FilterCondition(field.getName(), operator, value, or);
 	}
 
-	private ListFilterResponse response(SavedListFilter filter) {
+	private ListFilterResponse response(PlatformPrincipal principal, SavedListFilter filter) {
 		FilterDocument document = json.readValue(filter.getConditions(), FilterDocument.class);
 		List<FilterCondition> conditions = document.conditions() == null ? List.of() : document.conditions();
-		return new ListFilterResponse(filter.getId(), filter.getName(), conditions);
+		boolean owned = filter.getUserId().equals(principal.getUserId());
+		boolean admin = principal.getRoles().contains("ADMIN") || "ADMIN".equals(principal.getRole());
+		boolean canManage = owned || (filter.isShared() && admin);
+		return new ListFilterResponse(filter.getId(), filter.getName(), filter.isShared(), owned, canManage, conditions);
 	}
 
 }

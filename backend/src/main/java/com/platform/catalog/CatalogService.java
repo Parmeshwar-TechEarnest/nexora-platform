@@ -448,6 +448,7 @@ public class CatalogService {
 		field.setFieldType(request.type());
 		field.setRequired(request.required());
 		field.setPosition(position);
+		field.setHelpText(normalizeHelpText(request.helpText()));
 		field.setJournalKind(request.type() == FieldType.JOURNAL ? request.journalKind() : null);
 		if (request.type() == FieldType.REFERENCE && request.referenceTarget() == ReferenceTarget.PERSON) {
 			field.setReferenceTarget(ReferenceTarget.PERSON);
@@ -485,6 +486,20 @@ public class CatalogService {
 			}
 		}
 		choiceRepository.saveAll(rows);
+	}
+
+	private String normalizeHelpText(String helpText) {
+		if (helpText == null) {
+			return null;
+		}
+		String text = helpText.trim().replaceAll("\\s+", " ");
+		if (text.isEmpty()) {
+			return null;
+		}
+		if (text.length() > 500) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Help text must be 500 characters or fewer");
+		}
+		return text;
 	}
 
 	private List<String> cleanedChoices(CreateTableRequest.FieldRequest request) {
@@ -671,7 +686,8 @@ public class CatalogService {
 							reference == null ? null : reference.getLabel(),
 							field.getJournalKind(),
 							field.getReferenceTarget(),
-							resolved.inherited()
+							resolved.inherited(),
+							field.getHelpText()
 					);
 				})
 				.toList();

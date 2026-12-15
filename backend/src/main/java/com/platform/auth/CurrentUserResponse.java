@@ -1,6 +1,7 @@
 package com.platform.auth;
 
 public record CurrentUserResponse(
+		String id,
 		String username,
 		String displayName,
 		String role,
@@ -13,6 +14,7 @@ public record CurrentUserResponse(
 
 	public static CurrentUserResponse from(PlatformPrincipal principal) {
 		return new CurrentUserResponse(
+				principal.getUserId().toString(),
 				principal.getUsername(),
 				principal.getDisplayName(),
 				principal.getRole(),

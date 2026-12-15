@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { addFields, createClientScript, createUiPolicy, deleteAttachment, deleteRecord, fetchAssignees, fetchAttachments, fetchClientScripts, fetchClocks, fetchForm, fetchGroups, fetchHistory, fetchListLayout, fetchRecord, fetchRecords, fetchRelatedLists, fetchRelatedRecords, fetchTable, fetchTables, fetchUiPolicies, saveRecord, uploadAttachment } from "../api";
-import type { Assignee, AttachmentInfo, AuditEntry, ClientScript, ClientScriptWhen, DataRecord, DataTable, FieldDefinition, FieldType, FormLayout, Group, JournalKind, ListLayout, RelatedListDefinition, RelatedRecords, SlaClock, TableSummary, UiPolicy, UiPolicyCondition } from "../api";
+import { addFields, createClientScript, createUiPolicy, deleteAttachment, deleteFormTemplate, deleteRecord, fetchAssignees, fetchAttachments, fetchClientScripts, fetchClocks, fetchForm, fetchFormTemplates, fetchGroups, fetchHistory, fetchListLayout, fetchRecord, fetchRecords, fetchRelatedLists, fetchRelatedRecords, fetchTable, fetchTables, fetchUiPolicies, saveFormTemplate, saveRecord, uploadAttachment } from "../api";
+import type { Assignee, AttachmentInfo, AuditEntry, ClientScript, ClientScriptWhen, DataRecord, DataTable, FieldDefinition, FieldType, FormLayout, FormTemplate, Group, JournalKind, ListLayout, RelatedListDefinition, RelatedRecords, SlaClock, TableSummary, UiPolicy, UiPolicyCondition } from "../api";
 import { useAuth } from "../auth";
 import { runOnChange, runOnLoad, runOnSubmit } from "../clientScripts";
 import type { GFormApi } from "../clientScripts";
@@ -30,7 +30,6 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const designing = mode === "studio";
-  const [activeSection, setActiveSection] = useState(0);
   const [activeTab, setActiveTab] = useState("");
   const [table, setTable] = useState<DataTable | null>(null);
   const [form, setForm] = useState<FormLayout | null>(null);
@@ -52,8 +51,13 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
   const [saving, setSaving] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const [formTemplates, setFormTemplates] = useState<FormTemplate[]>([]);
+  const [templateName, setTemplateName] = useState("");
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [scriptUi, setScriptUi] = useState<Record<string, { display?: boolean; mandatory?: boolean; readOnly?: boolean }>>({});
   const [refresh, setRefresh] = useState(0);
   const [newLabel, setNewLabel] = useState("");
+  const [newHelpText, setNewHelpText] = useState("");
   const [newType, setNewType] = useState<FieldType>("TEXT");
   const [newRequired, setNewRequired] = useState(false);
   const [newChoices, setNewChoices] = useState("");
@@ -83,8 +87,9 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
       fetchRelatedLists(tableId),
       fetchUiPolicies(tableId),
       fetchClientScripts(tableId),
+      fetchFormTemplates(tableId).catch(() => [] as FormTemplate[]),
     ])
-      .then(([loadedTable, loadedRecords, loadedForm, loadedList, loadedRelated, loadedPolicies, loadedScripts]) => {
+      .then(([loadedTable, loadedRecords, loadedForm, loadedList, loadedRelated, loadedPolicies, loadedScripts, loadedTemplates]) => {
         if (!active) {
           return;
         }
@@ -95,6 +100,8 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         setRelatedLists(loadedRelated);
         setPolicies(loadedPolicies);
         setClientScripts(loadedScripts);
+        setFormTemplates(loadedTemplates);
+        setTemplateName("");
         setValues(emptyValues(loadedTable));
       })
       .catch((caught: unknown) => {
@@ -161,7 +168,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     return Object.fromEntries(loaded.fields.map((field) => [field.name, field.type === "BOOLEAN" ? "false" : ""]));
   }
 
-  const sections = form?.sections ?? (table ? [{ name: "Details", fields: table.fields.map((field) => field.name) }] : []);
+  const sections = form?.sections ?? (table ? [{ name: "Details", fields: table.fields.map((field) => field.name), annotation: null }] : []);
 
   function isServerOwned(field: FieldDefinition): boolean {
     return Boolean(table?.extendsTask) && (field.name === "number" || field.name === "opened_at" || field.name === "closed_at");
@@ -181,6 +188,15 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         bag[field] = value == null ? "" : String(value);
         apply({ ...bag });
       },
+      setDisplay(field: string, visible: boolean) {
+        setScriptUi((current) => ({ ...current, [field]: { ...current[field], display: visible } }));
+      },
+      setMandatory(field: string, mandatory: boolean) {
+        setScriptUi((current) => ({ ...current, [field]: { ...current[field], mandatory } }));
+      },
+      setReadOnly(field: string, readOnly: boolean) {
+        setScriptUi((current) => ({ ...current, [field]: { ...current[field], readOnly } }));
+      },
       addErrorMessage(text: string) {
         setError(text);
       },
@@ -194,6 +210,10 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
   }
 
   function applyFieldChange(fieldName: string, nextValue: string) {
+    const field = table?.fields.find((item) => item.name === fieldName);
+    if ((field && isServerOwned(field)) || fieldReadOnly(fieldName)) {
+      return;
+    }
     setValues((current) => {
       const next = { ...current, [fieldName]: nextValue };
       const gForm = buildGForm(next, (updated) => {
@@ -218,16 +238,78 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     return policyConditionsOf(policy).every((condition) => (values[condition.field] ?? "").trim() === condition.value);
   }
 
+  function matchingPolicies(name: string, effect: UiPolicy["effect"]): UiPolicy[] {
+    return policies.filter((policy) => policyMatches(policy) && policy.thenField === name && policy.effect === effect);
+  }
+
   function fieldHidden(name: string): boolean {
-    return policies.some((policy) => policyMatches(policy) && policy.thenField === name && policy.effect === "HIDE");
+    if (matchingPolicies(name, "HIDE").length > 0) {
+      return true;
+    }
+    return scriptUi[name]?.display === false;
   }
 
   function fieldForced(name: string): boolean {
-    return !fieldHidden(name) && policies.some((policy) => policyMatches(policy) && policy.thenField === name && policy.effect === "REQUIRE");
+    if (fieldHidden(name)) {
+      return false;
+    }
+    const field = table?.fields.find((item) => item.name === name);
+    return Boolean(field?.required)
+      || matchingPolicies(name, "REQUIRE").length > 0
+      || scriptUi[name]?.mandatory === true;
   }
 
   function fieldReadOnly(name: string): boolean {
-    return !fieldHidden(name) && policies.some((policy) => policyMatches(policy) && policy.thenField === name && policy.effect === "READ_ONLY");
+    if (fieldHidden(name)) {
+      return false;
+    }
+    const field = table?.fields.find((item) => item.name === name);
+    if (field && isServerOwned(field)) {
+      return true;
+    }
+    if (matchingPolicies(name, "READ_ONLY").length > 0) {
+      return true;
+    }
+    return scriptUi[name]?.readOnly === true;
+  }
+
+  function readOnlyReason(field: FieldDefinition): string | null {
+    if (!fieldReadOnly(field.name)) {
+      return null;
+    }
+    if (isServerOwned(field)) {
+      return "System-managed field";
+    }
+    const policy = matchingPolicies(field.name, "READ_ONLY")[0];
+    if (policy) {
+      const when = policyConditionsOf(policy)
+        .map((condition) => {
+          const label = table?.fields.find((item) => item.name === condition.field)?.label ?? condition.field;
+          return `${label} is ${condition.value}`;
+        })
+        .join(" and ");
+      return `Read-only by UI policy when ${when}`;
+    }
+    if (scriptUi[field.name]?.readOnly) {
+      return "Read-only by client script";
+    }
+    return "Read-only";
+  }
+
+  function mandatoryReason(field: FieldDefinition): string | null {
+    if (!fieldForced(field.name)) {
+      return null;
+    }
+    if (field.required) {
+      return "Required";
+    }
+    if (matchingPolicies(field.name, "REQUIRE").length > 0) {
+      return "Required by UI policy";
+    }
+    if (scriptUi[field.name]?.mandatory) {
+      return "Required by client script";
+    }
+    return "Required";
   }
 
   function validate(): string | null {
@@ -237,14 +319,14 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     for (let index = 0; index < sections.length; index += 1) {
       for (const name of sections[index].fields) {
         const field = table.fields.find((item) => item.name === name);
-        if (!field || fieldHidden(field.name) || (!field.required && !fieldForced(field.name)) || !showWorkNotes(field) || field.type === "BOOLEAN" || isServerOwned(field)) {
+        if (!field || fieldHidden(field.name) || !fieldForced(field.name) || !showWorkNotes(field) || field.type === "BOOLEAN" || isServerOwned(field) || fieldReadOnly(field.name)) {
           continue;
         }
         if (field.type === "JOURNAL" && editingId) {
           continue;
         }
         if ((values[field.name] ?? "").trim() === "") {
-          setActiveSection(index);
+          setActiveTab(`section:${index}`);
           return `${field.label} is required`;
         }
       }
@@ -269,10 +351,11 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         next[field.name] = stored;
       }
     }
+    setScriptUi({});
     const gForm = buildGForm(next, (updated) => Object.assign(next, updated), false);
     const problem = runOnLoad(clientScripts, gForm);
     setValues({ ...next });
-    setActiveSection(0);
+    setActiveTab("section:0");
     setError(problem);
   }
 
@@ -283,11 +366,92 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
     const next = emptyValues(table);
     setCreating(true);
     setEditingId(null);
+    setScriptUi({});
     const gForm = buildGForm(next, (updated) => Object.assign(next, updated), true);
     const problem = runOnLoad(clientScripts, gForm);
     setValues({ ...next });
-    setActiveSection(0);
+    setActiveTab("section:0");
     setError(problem);
+  }
+
+  function applyFormTemplate(templateId: string) {
+    if (!table || !templateId) {
+      return;
+    }
+    const template = formTemplates.find((item) => item.id === templateId);
+    if (!template) {
+      return;
+    }
+    const next = { ...values };
+    for (const field of table.fields) {
+      if (field.type === "JOURNAL" || isServerOwned(field) || fieldHidden(field.name) || fieldReadOnly(field.name)) {
+        continue;
+      }
+      const preset = template.values[field.name];
+      if (preset != null && preset !== "") {
+        next[field.name] = field.type === "DATE_TIME" ? preset.slice(0, 16) : preset;
+      }
+    }
+    const gForm = buildGForm(next, (updated) => Object.assign(next, updated), creating && !editingId);
+    const problem = runOnLoad(clientScripts, gForm);
+    setValues({ ...next });
+    setError(problem);
+  }
+
+  async function rememberFormTemplate() {
+    if (!table) {
+      return;
+    }
+    const name = templateName.trim();
+    if (name === "") {
+      setError("Template name is required");
+      return;
+    }
+    const preset: Record<string, string> = {};
+    for (const field of table.fields) {
+      if (field.type === "JOURNAL" || field.name === "number" || field.name === "opened_by") {
+        continue;
+      }
+      const value = (values[field.name] ?? "").trim();
+      if (value !== "") {
+        preset[field.name] = value;
+      }
+    }
+    if (Object.keys(preset).length === 0) {
+      setError("Fill at least one field before saving a template");
+      return;
+    }
+    setTemplateBusy(true);
+    setError(null);
+    try {
+      const created = await saveFormTemplate(table.id, { name, values: preset });
+      setFormTemplates((current) => [...current.filter((item) => item.id !== created.id), created].sort((a, b) => a.name.localeCompare(b.name)));
+      setTemplateName("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to save the template");
+    } finally {
+      setTemplateBusy(false);
+    }
+  }
+
+  async function removeFormTemplate(templateId: string) {
+    if (!table) {
+      return;
+    }
+    const template = formTemplates.find((item) => item.id === templateId);
+    if (!template || !window.confirm(`Remove template ${template.name}?`)) {
+      return;
+    }
+    setTemplateBusy(true);
+    setError(null);
+    try {
+      await deleteFormTemplate(table.id, templateId);
+      setFormTemplates((current) => current.filter((item) => item.id !== templateId));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to remove the template");
+    } finally {
+      setTemplateBusy(false);
+    }
   }
 
   function openRecord(recordId: string) {
@@ -419,6 +583,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
         label: newLabel.trim(),
         type: newType,
         required: newRequired,
+        helpText: newHelpText.trim() || undefined,
         choices: newType === "CHOICE" ? newChoices.split(",").map((choice) => choice.trim()).filter(Boolean) : undefined,
         referenceTableId: newType === "REFERENCE" ? newReference : undefined,
         journalKind: newType === "JOURNAL" && newJournal ? newJournal : undefined,
@@ -429,6 +594,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
       setListLayout(loadedList);
       setValues((current) => ({ ...emptyValues(updated), ...current }));
       setNewLabel("");
+      setNewHelpText("");
       setNewChoices("");
       setNewReference("");
       setNewJournal("");
@@ -473,14 +639,18 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
       return null;
     }
     const serverOwned = isServerOwned(field);
-    const locked = serverOwned || fieldReadOnly(field.name);
+    const locked = fieldReadOnly(field.name);
+    const mandatory = fieldForced(field.name);
+    const reason = readOnlyReason(field);
+    const requiredHint = mandatoryReason(field);
     const latest = editingId ? records.find((record) => record.id === editingId)?.values[field.name] : "";
     return (
-      <>
+      <div className="form-field-block" data-form-field={field.name} data-mandatory={mandatory ? "true" : "false"} data-readonly={locked ? "true" : "false"}>
         <label className="form-label" htmlFor={field.name}>
-          {(field.required || fieldForced(field.name)) && !locked ? <span className="sn-required" aria-hidden="true">*</span> : null}
+          {mandatory ? <span className="sn-required" aria-hidden="true">*</span> : null}
           {field.label}
         </label>
+        {field.helpText ? <p className="form-field-annotation" data-field-annotation="true">{field.helpText}</p> : null}
         {field.inherited ? <div className="text-secondary small mb-1">From the parent table</div> : null}
         {field.type === "CHOICE" ? choose(field, "-- None --", field.choices.map((item) => ({ value: item, label: item })), locked) : null}
         {field.type === "BOOLEAN" ? (
@@ -489,6 +659,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
             className="form-select"
             value={values[field.name] ?? "false"}
             disabled={locked}
+            aria-required={mandatory}
             onChange={(event) => applyFieldChange(field.name, event.target.value)}
           >
             <option value="true">True</option>
@@ -517,6 +688,7 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
               placeholder={field.journalKind === "WORK_NOTE" ? "Work notes" : "Additional comments"}
               value={values[field.name] ?? ""}
               readOnly={locked}
+              aria-required={mandatory}
               onChange={(event) => applyFieldChange(field.name, event.target.value)}
             />
           </>
@@ -528,11 +700,16 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
             type={serverOwned ? "text" : inputType(field)}
             value={values[field.name] ?? ""}
             readOnly={locked}
+            aria-required={mandatory}
             placeholder={serverOwned && field.name === "number" ? "Assigned when you save" : undefined}
             onChange={(event) => applyFieldChange(field.name, event.target.value)}
           />
         ) : null}
-      </>
+        {reason ? <p className="form-field-reason" data-readonly-reason="true">{reason}</p> : null}
+        {!reason && requiredHint && requiredHint !== "Required" ? (
+          <p className="form-field-reason form-field-reason--mandatory" data-mandatory-reason="true">{requiredHint}</p>
+        ) : null}
+      </div>
     );
   }
 
@@ -553,12 +730,33 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
   const heading = editingId
     ? (values.number || values.short_description || (table ? firstText(table, values) : "") || "Record")
     : table ? `New ${table.label.toLowerCase()}` : "";
-  const tabs = [
-    ...relatedRows.map((related) => ({ key: `related:${related.label}`, label: related.label, count: related.records.length })),
-    ...(editingId ? [{ key: "files", label: "Attachments", count: attachments.length }] : []),
-    ...(clocks.length > 0 ? [{ key: "clocks", label: "SLA clocks", count: clocks.length }] : []),
+  const workspaceTabs = [
+    ...sections.map((section, index) => ({
+      key: `section:${index}`,
+      label: section.name,
+      count: null as number | null,
+      kind: "section" as const,
+      sectionIndex: index,
+    })),
+    ...(editingId
+      ? relatedRows.map((related) => ({
+          key: `related:${related.label}`,
+          label: related.label,
+          count: related.records.length,
+          kind: "related" as const,
+          sectionIndex: -1,
+        }))
+      : []),
+    ...(editingId ? [{ key: "files", label: "Attachments", count: attachments.length, kind: "files" as const, sectionIndex: -1 }] : []),
+    ...(editingId && clocks.length > 0
+      ? [{ key: "clocks", label: "SLA clocks", count: clocks.length, kind: "clocks" as const, sectionIndex: -1 }]
+      : []),
   ];
-  const currentTab = tabs.some((tab) => tab.key === activeTab) ? activeTab : (tabs[0]?.key ?? "");
+  const currentTab = workspaceTabs.some((tab) => tab.key === activeTab)
+    ? activeTab
+    : (workspaceTabs[0]?.key ?? "section:0");
+  const activeWorkspace = workspaceTabs.find((tab) => tab.key === currentTab) ?? workspaceTabs[0] ?? null;
+  const showWorkspaceTabs = workspaceTabs.length > 1 || Boolean(editingId && (relatedRows.length > 0 || attachments.length > 0 || clocks.length > 0));
   const visibleColumns = table ? listColumns(table, listLayout) : [];
 
   return (
@@ -590,137 +788,240 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
           onSave={() => void save(editingId ? "stay" : "close")}
           onSaveAndNew={editingId ? undefined : () => void save("new")}
           onDelete={editingId && admin ? () => void deleteCurrent() : undefined}
-          related={(
-            <>
-              {editingId ? (
-                <div className="zoho-record-side">
-                  <ActivityStream entries={history} labels={fieldLabels} />
-                </div>
-              ) : null}
-              {editingId && tabs.length > 0 ? (
-                <section className="sn-related zoho-related">
-                  <div className="sn-related-tabs" role="tablist">
-                    {tabs.map((tab) => (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab.key === currentTab}
-                        className={tab.key === currentTab ? "is-active" : undefined}
-                        onClick={() => setActiveTab(tab.key)}
-                      >
-                        {tab.label} <span className="sn-count">{tab.count}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="sn-related-body">
-                    {relatedRows.filter((related) => `related:${related.label}` === currentTab).map((related) => (
-                      <div className="record-table" key={related.label}>
-                        {related.records.length === 0 ? <p className="text-secondary p-3 mb-0">No records to display</p> : (
-                          <table className="table mb-0">
-                            <thead>
-                              <tr>{related.columns.map((column) => <th key={column.name}>{column.label}</th>)}</tr>
-                            </thead>
-                            <tbody>
-                              {related.records.map((record) => (
-                                <tr key={record.id}>
-                                  {related.columns.map((column) => <td key={column.name}>{record.values[column.name]}</td>)}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        )}
-                      </div>
-                    ))}
-                    {currentTab === "files" ? (
-                      <div className="p-3">
-                        <input
-                          className="form-control"
-                          type="file"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = "";
-                            if (!file || !editingId) {
-                              return;
-                            }
-                            uploadAttachment(table.id, editingId, file)
-                              .then((saved) => setAttachments((current) => [...current, saved]))
-                              .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to attach the file"));
-                          }}
-                        />
-                        <ul className="mt-3 mb-0">
-                          {attachments.map((file) => (
-                            <li key={file.id}>
-                              <a href={`/api/tables/${table.id}/records/${editingId}/attachments/${file.id}`}>{file.fileName}</a>
-                              {" "}
-                              <button
-                                className="btn btn-link btn-sm p-0 align-baseline"
-                                type="button"
-                                onClick={() => {
-                                  if (!editingId || !window.confirm(`Remove ${file.fileName}?`)) {
-                                    return;
-                                  }
-                                  deleteAttachment(table.id, editingId, file.id)
-                                    .then(() => setAttachments((current) => current.filter((item) => item.id !== file.id)))
-                                    .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to remove the file"));
-                                }}
-                              >
-                                Remove
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
-                    {currentTab === "clocks" ? (
-                      <ul className="p-3 mb-0">
-                        {clocks.map((clock) => (
-                          <li key={clock.name}>
-                            <strong>{clock.name}</strong>
-                            {clock.breachedAt ? ` breached ${new Date(clock.breachedAt).toLocaleString()}` : clock.pausedAt ? " paused" : ` running, due ${new Date(clock.breachAt).toLocaleString()}`}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </div>
-                </section>
-              ) : null}
-            </>
-          )}
-        >
-          {sections.length > 1 ? (
-            <div className="sn-section-tabs zoho-section-tabs" role="tablist">
-              {sections.map((section, index) => (
-                <button
-                  key={section.name}
-                  type="button"
-                  role="tab"
-                  aria-selected={index === activeSection}
-                  className={index === activeSection ? "is-active" : undefined}
-                  onClick={() => setActiveSection(index)}
+          secondaryActions={(
+            <div className="form-template-bar" data-form-templates="true">
+              <select
+                className="form-select form-select-sm"
+                aria-label="Apply form template"
+                value=""
+                disabled={templateBusy}
+                onChange={(event) => {
+                  applyFormTemplate(event.target.value);
+                  event.target.value = "";
+                }}
+              >
+                <option value="">Apply template…</option>
+                {formTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>{template.name}</option>
+                ))}
+              </select>
+              <input
+                className="form-control form-control-sm"
+                aria-label="Template name"
+                placeholder="e.g. Password reset"
+                value={templateName}
+                disabled={templateBusy}
+                onChange={(event) => setTemplateName(event.target.value)}
+              />
+              <button className="btn btn-outline-secondary btn-sm" type="button" disabled={templateBusy} onClick={() => void rememberFormTemplate()}>
+                Save as template
+              </button>
+              {formTemplates.length > 0 ? (
+                <select
+                  className="form-select form-select-sm"
+                  aria-label="Remove form template"
+                  value=""
+                  disabled={templateBusy}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    event.target.value = "";
+                    if (id) {
+                      void removeFormTemplate(id);
+                    }
+                  }}
                 >
-                  {section.name}
-                </button>
-              ))}
+                  <option value="">Remove template…</option>
+                  {formTemplates.map((template) => (
+                    <option key={template.id} value={template.id}>{template.name}</option>
+                  ))}
+                </select>
+              ) : null}
             </div>
-          ) : null}
-          {sections.map((section, index) => (
-            <div key={section.name} hidden={index !== activeSection}>
-              <RecordFormSection title={section.name}>
-                {section.fields.map((name) => {
-                  const field = table.fields.find((item) => item.name === name);
-                  if (!field || !showWorkNotes(field) || fieldHidden(field.name)) {
-                    return null;
+          )}
+          related={editingId ? (
+            <ActivityStream
+              entries={history}
+              labels={fieldLabels}
+              canComment={Boolean(table.fields.find((field) => field.journalKind === "COMMENT"))}
+              canWorkNote={Boolean(table.fields.find((field) => field.journalKind === "WORK_NOTE" && showWorkNotes(field)))}
+              pending={saving}
+              onPost={async (kind, body) => {
+                const commentField = table.fields.find((field) => field.journalKind === "COMMENT")?.name;
+                const workNoteField = table.fields.find((field) => field.journalKind === "WORK_NOTE")?.name;
+                const targetField = kind === "COMMENT" ? commentField : workNoteField;
+                if (!targetField) {
+                  throw new Error("This table has no journal field for that note type");
+                }
+                const current = await fetchRecord(table.id, editingId);
+                const payload: Record<string, string> = { ...current.values };
+                for (const field of table.fields) {
+                  if (field.type === "JOURNAL") {
+                    payload[field.name] = field.name === targetField ? body : "";
+                  } else if (field.type === "DATE_TIME" && payload[field.name]) {
+                    payload[field.name] = payload[field.name].slice(0, 16);
                   }
-                  return (
-                    <div className={`zoho-create-col ${field.type === "JOURNAL" ? "span-2" : ""}`} key={field.name}>
-                      {renderField(field)}
+                }
+                const saved = await saveRecord(table.id, payload, editingId);
+                setRecords((existing) => {
+                  const without = existing.filter((record) => record.id !== saved.id);
+                  return [saved, ...without];
+                });
+                const loaded = await fetchHistory(table.id, editingId);
+                setHistory(loaded);
+                setRefresh((value) => value + 1);
+              }}
+            />
+          ) : null}
+        >
+          <div className="form-workspace" data-form-workspace="true">
+            {showWorkspaceTabs ? (
+              <div className="sn-section-tabs zoho-section-tabs form-workspace-tabs" role="tablist" data-form-workspace-tabs="true">
+                {workspaceTabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab.key === currentTab}
+                    className={tab.key === currentTab ? "is-active" : undefined}
+                    data-form-tab={tab.kind}
+                    onClick={() => setActiveTab(tab.key)}
+                  >
+                    {tab.label}
+                    {typeof tab.count === "number" ? <span className="sn-count">{tab.count}</span> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {activeWorkspace?.kind === "section" || (!activeWorkspace && sections[0]) ? (
+              sections.map((section, index) => {
+                const visible = !showWorkspaceTabs || (activeWorkspace?.kind === "section" && activeWorkspace.sectionIndex === index) || (!showWorkspaceTabs && index === 0);
+                if (!visible) {
+                  return null;
+                }
+                return (
+                  <div key={section.name} data-form-section-panel={section.name}>
+                    {section.annotation ? (
+                      <div className="form-section-annotation" data-section-annotation="true">
+                        {section.annotation}
+                      </div>
+                    ) : null}
+                    <RecordFormSection title={section.name} hideTitle={showWorkspaceTabs}>
+                      {section.fields.map((name) => {
+                        const field = table.fields.find((item) => item.name === name);
+                        if (!field || !showWorkNotes(field) || fieldHidden(field.name)) {
+                          return null;
+                        }
+                        return (
+                          <div className={`zoho-create-col ${field.type === "JOURNAL" ? "span-2" : ""}`} key={field.name}>
+                            {renderField(field)}
+                          </div>
+                        );
+                      })}
+                    </RecordFormSection>
+                  </div>
+                );
+              })
+            ) : null}
+
+            {activeWorkspace?.kind === "related" ? (
+              <div className="form-related-panel" data-form-related-panel="true">
+                {relatedRows.filter((related) => `related:${related.label}` === currentTab).map((related) => (
+                  <div className="record-table form-related-table" key={related.label}>
+                    <div className="form-related-head">
+                      <h3>{related.label}</h3>
+                      <span className="text-secondary">{related.records.length} {related.records.length === 1 ? "record" : "records"}</span>
                     </div>
-                  );
-                })}
-              </RecordFormSection>
-            </div>
-          ))}
+                    {related.records.length === 0 ? (
+                      <p className="text-secondary p-3 mb-0">No related records yet.</p>
+                    ) : (
+                      <table className="table mb-0">
+                        <thead>
+                          <tr>
+                            {related.columns.map((column) => <th key={column.name}>{column.label}</th>)}
+                            <th className="form-related-actions-col">Open</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {related.records.map((record) => (
+                            <tr key={record.id}>
+                              {related.columns.map((column, columnIndex) => (
+                                <td key={column.name}>
+                                  {columnIndex === 0 ? (
+                                    <Link className="record-name" to={`/tables/${related.tableId}?open=${record.id}`}>
+                                      {record.values[column.name] || "(empty)"}
+                                    </Link>
+                                  ) : (record.values[column.name] || "")}
+                                </td>
+                              ))}
+                              <td>
+                                <Link className="btn btn-outline-secondary btn-sm" to={`/tables/${related.tableId}?open=${record.id}`}>
+                                  Open
+                                </Link>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {activeWorkspace?.kind === "files" ? (
+              <div className="form-related-panel p-3" data-form-files-panel="true">
+                <input
+                  className="form-control"
+                  type="file"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file || !editingId) {
+                      return;
+                    }
+                    uploadAttachment(table.id, editingId, file)
+                      .then((saved) => setAttachments((current) => [...current, saved]))
+                      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to attach the file"));
+                  }}
+                />
+                <ul className="mt-3 mb-0">
+                  {attachments.map((file) => (
+                    <li key={file.id}>
+                      <a href={`/api/tables/${table.id}/records/${editingId}/attachments/${file.id}`}>{file.fileName}</a>
+                      {" "}
+                      <button
+                        className="btn btn-link btn-sm p-0 align-baseline"
+                        type="button"
+                        onClick={() => {
+                          if (!editingId || !window.confirm(`Remove ${file.fileName}?`)) {
+                            return;
+                          }
+                          deleteAttachment(table.id, editingId, file.id)
+                            .then(() => setAttachments((current) => current.filter((item) => item.id !== file.id)))
+                            .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to remove the file"));
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {attachments.length === 0 ? <p className="text-secondary mt-3 mb-0">No attachments yet.</p> : null}
+              </div>
+            ) : null}
+
+            {activeWorkspace?.kind === "clocks" ? (
+              <ul className="form-related-panel p-3 mb-0" data-form-clocks-panel="true">
+                {clocks.map((clock) => (
+                  <li key={clock.name}>
+                    <strong>{clock.name}</strong>
+                    {clock.breachedAt ? ` breached ${new Date(clock.breachedAt).toLocaleString()}` : clock.pausedAt ? " paused" : ` running, due ${new Date(clock.breachAt).toLocaleString()}`}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </RecordFormShell>
       ) : null}
       {table && !creating && !editingId ? (
@@ -737,6 +1038,12 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
             onNew={startCreate}
             onOpen={(record) => openRecord(record.id)}
             onDelete={removeRecords}
+            onRecordsChange={(updated) => {
+              setRecords((current) => {
+                const byId = new Map(updated.map((record) => [record.id, record]));
+                return current.map((record) => byId.get(record.id) ?? record);
+              });
+            }}
             onCustomizeList={admin ? () => setLayoutOpen(true) : undefined}
             tools={designing && admin ? (
               <button
@@ -1024,6 +1331,16 @@ export function TablePage({ mode = "work" }: { mode?: "work" | "studio" }) {
                     <input type="checkbox" checked={newRequired} onChange={(event) => setNewRequired(event.target.checked)} />
                     Required
                   </label>
+                </div>
+                <div className="col-12">
+                  <label className="form-label" htmlFor="newHelp">Field annotation</label>
+                  <input
+                    id="newHelp"
+                    className="form-control"
+                    placeholder="Optional help text under the field label"
+                    value={newHelpText}
+                    onChange={(event) => setNewHelpText(event.target.value)}
+                  />
                 </div>
               </div>
               <button className="btn btn-accent mt-3" type="submit" disabled={saving}>Add field</button>

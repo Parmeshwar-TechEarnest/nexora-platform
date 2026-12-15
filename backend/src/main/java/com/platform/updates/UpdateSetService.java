@@ -378,7 +378,8 @@ public class UpdateSetService {
 						question.getLabel(),
 						question.getFieldType(),
 						question.isRequired(),
-						jsonValues.readList(question.getChoices())
+						jsonValues.readList(question.getChoices()),
+						question.getReferenceTable()
 				));
 			}
 			List<PackageDocument.FulfillmentSpec> fulfillment = new ArrayList<>();

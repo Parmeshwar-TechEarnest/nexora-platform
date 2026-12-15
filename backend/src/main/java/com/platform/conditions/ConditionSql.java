@@ -16,9 +16,13 @@ public final class ConditionSql {
 			return SqlPredicate.never();
 		}
 		SqlPredicate combined = null;
-		for (Condition condition : conditions) {
-			SqlPredicate part = one(condition, context, allowedFields);
-			combined = combined == null ? part : SqlPredicate.and(combined, part);
+		for (List<Condition> group : ConditionEvaluator.groups(conditions)) {
+			List<SqlPredicate> parts = new ArrayList<>();
+			for (Condition condition : group) {
+				parts.add(one(condition, context, allowedFields));
+			}
+			SqlPredicate groupPredicate = SqlPredicate.or(parts);
+			combined = combined == null ? groupPredicate : SqlPredicate.and(combined, groupPredicate);
 		}
 		return combined == null ? SqlPredicate.never() : combined;
 	}

@@ -36,6 +36,9 @@ public class CatalogQuestion {
 	@Column(columnDefinition = "text")
 	private String choices;
 
+	@Column(name = "reference_table", length = 200)
+	private String referenceTable;
+
 	@Column(nullable = false)
 	private int position;
 
@@ -85,6 +88,14 @@ public class CatalogQuestion {
 
 	public void setChoices(String choices) {
 		this.choices = choices;
+	}
+
+	public String getReferenceTable() {
+		return referenceTable;
+	}
+
+	public void setReferenceTable(String referenceTable) {
+		this.referenceTable = referenceTable;
 	}
 
 	public int getPosition() {

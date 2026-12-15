@@ -9,4 +9,6 @@ public interface CatalogQuestionRepository extends JpaRepository<CatalogQuestion
 
 	List<CatalogQuestion> findByItemIdOrderByPositionAsc(UUID itemId);
 
+	void deleteByItemId(UUID itemId);
+
 }

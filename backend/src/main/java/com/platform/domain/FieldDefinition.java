@@ -54,6 +54,9 @@ public class FieldDefinition {
 	@Column(name = "reference_target", nullable = false, length = 20)
 	private ReferenceTarget referenceTarget = ReferenceTarget.TABLE;
 
+	@Column(name = "help_text", length = 500)
+	private String helpText;
+
 	public UUID getId() {
 		return id;
 	}
@@ -140,6 +143,14 @@ public class FieldDefinition {
 
 	public void setReferenceTarget(ReferenceTarget referenceTarget) {
 		this.referenceTarget = referenceTarget;
+	}
+
+	public String getHelpText() {
+		return helpText;
+	}
+
+	public void setHelpText(String helpText) {
+		this.helpText = helpText;
 	}
 
 }

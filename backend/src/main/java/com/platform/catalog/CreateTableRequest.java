@@ -27,8 +27,22 @@ public record CreateTableRequest(
 			List<String> choices,
 			UUID referenceTableId,
 			JournalKind journalKind,
-			ReferenceTarget referenceTarget
+			ReferenceTarget referenceTarget,
+			String helpText
 	) {
+
+		public FieldRequest(
+				String label,
+				FieldType type,
+				boolean required,
+				List<String> choices,
+				UUID referenceTableId,
+				JournalKind journalKind,
+				ReferenceTarget referenceTarget
+		) {
+			this(label, type, required, choices, referenceTableId, journalKind, referenceTarget, null);
+		}
+
 	}
 
 }

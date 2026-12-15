@@ -1,4 +1,5 @@
 export type CurrentUser = {
+  id: string;
   username: string;
   displayName: string;
   role: string;
@@ -139,6 +140,7 @@ export type FieldDefinition = {
   journalKind: JournalKind | null;
   referenceTarget: ReferenceTarget;
   inherited: boolean;
+  helpText?: string | null;
 };
 
 export type TableSummary = {
@@ -165,6 +167,7 @@ export type FieldInput = {
   choices?: string[];
   referenceTableId?: string;
   journalKind?: JournalKind;
+  helpText?: string;
 };
 
 export type DataRecord = {
@@ -301,11 +304,13 @@ export function fetchRecords(tableId: string): Promise<DataRecord[]> {
 }
 
 export type SearchHit = {
-  tableId: string;
+  kind: "RECORD" | "KNOWLEDGE" | "CATALOG" | string;
+  tableId: string | null;
   tableLabel: string;
-  recordId: string;
+  recordId: string | null;
   number: string;
   shortDescription: string;
+  href: string;
 };
 
 export function searchRecords(query: string): Promise<SearchHit[]> {
@@ -350,7 +355,7 @@ export function runImport(importSetId: string): Promise<ImportSet> {
 }
 
 export type FormLayout = {
-  sections: Array<{ name: string; fields: string[] }>;
+  sections: Array<{ name: string; fields: string[]; annotation?: string | null }>;
 };
 
 export type ListLayout = {
@@ -393,8 +398,43 @@ export type UiPolicy = {
 export type SavedFilter = {
   id: string;
   name: string;
-  conditions: Array<{ field: string; operator: string; value: string }>;
+  shared: boolean;
+  owned: boolean;
+  canManage: boolean;
+  conditions: Array<{ field: string; operator: string; value: string; or?: boolean }>;
 };
+
+export type RecordTag = {
+  id: string;
+  name: string;
+  usageCount?: number;
+};
+
+export type RecordTagMap = {
+  tags: RecordTag[];
+  byRecord: Record<string, RecordTag[]>;
+};
+
+export function fetchRecordTagMap(tableId: string): Promise<RecordTagMap> {
+  return request(`/api/tables/${tableId}/tags`);
+}
+
+export function addRecordTag(tableId: string, recordId: string, name: string): Promise<RecordTag> {
+  return request(`/api/tables/${tableId}/records/${recordId}/tags`, {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function removeRecordTag(tableId: string, recordId: string, tagId: string): Promise<void> {
+  const response = await fetch(`/api/tables/${tableId}/records/${recordId}/tags/${tagId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Unable to remove the tag"));
+  }
+}
 
 export function fetchSavedFilters(tableId: string): Promise<SavedFilter[]> {
   return request(`/api/tables/${tableId}/filters`);
@@ -402,7 +442,8 @@ export function fetchSavedFilters(tableId: string): Promise<SavedFilter[]> {
 
 export function saveListFilter(tableId: string, body: {
   name: string;
-  conditions: Array<{ field: string; operator: string; value: string }>;
+  shared?: boolean;
+  conditions: Array<{ field: string; operator: string; value: string; or?: boolean }>;
 }): Promise<SavedFilter> {
   return request(`/api/tables/${tableId}/filters`, { method: "POST", body: JSON.stringify(body) });
 }
@@ -457,6 +498,33 @@ export function createClientScript(tableId: string, body: {
   return request(`/api/tables/${tableId}/client-scripts`, { method: "POST", body: JSON.stringify(body) });
 }
 
+export type FormTemplate = {
+  id: string;
+  name: string;
+  values: Record<string, string>;
+};
+
+export function fetchFormTemplates(tableId: string): Promise<FormTemplate[]> {
+  return request(`/api/tables/${tableId}/form-templates`);
+}
+
+export function saveFormTemplate(
+  tableId: string,
+  body: { name: string; values: Record<string, string> },
+): Promise<FormTemplate> {
+  return request(`/api/tables/${tableId}/form-templates`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function deleteFormTemplate(tableId: string, templateId: string): Promise<void> {
+  const response = await fetch(`/api/tables/${tableId}/form-templates/${templateId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Unable to remove the template"));
+  }
+}
+
 export function fetchForm(tableId: string): Promise<FormLayout> {
   return request(`/api/tables/${tableId}/form`);
 }
@@ -471,6 +539,33 @@ export function fetchListLayout(tableId: string): Promise<ListLayout> {
 
 export function saveListLayout(tableId: string, body: ListLayout): Promise<ListLayout> {
   return request(`/api/tables/${tableId}/list`, { method: "PUT", body: JSON.stringify(body) });
+}
+
+export type PersonalListLayout = {
+  personalized: boolean;
+  columns: string[];
+  widths: Record<string, number>;
+};
+
+export function fetchPersonalListLayout(tableId: string): Promise<PersonalListLayout> {
+  return request(`/api/tables/${tableId}/personal-list`);
+}
+
+export function savePersonalListLayout(
+  tableId: string,
+  body: { columns: string[]; widths?: Record<string, number> },
+): Promise<PersonalListLayout> {
+  return request(`/api/tables/${tableId}/personal-list`, { method: "PUT", body: JSON.stringify(body) });
+}
+
+export async function resetPersonalListLayout(tableId: string): Promise<void> {
+  const response = await fetch(`/api/tables/${tableId}/personal-list`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Unable to reset the column layout"));
+  }
 }
 
 export function fetchRelatedLists(tableId: string): Promise<RelatedListDefinition[]> {
@@ -571,6 +666,31 @@ export function saveRecord(tableId: string, values: Record<string, string>, reco
   return request(path, { method: recordId ? "PUT" : "POST", body: JSON.stringify({ values }) });
 }
 
+export type BulkListAction = "ASSIGN" | "TAG";
+
+export type BulkListActionResult = {
+  action: string;
+  updated: number;
+  failed: number;
+  errors: string[];
+  records: DataRecord[];
+};
+
+export function runBulkListAction(
+  tableId: string,
+  body: {
+    action: BulkListAction;
+    recordIds: string[];
+    assignedTo?: string;
+    tagName?: string;
+  },
+): Promise<BulkListActionResult> {
+  return request(`/api/tables/${tableId}/records/actions`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export async function deleteRecord(tableId: string, recordId: string): Promise<void> {
   const response = await fetch(`/api/tables/${tableId}/records/${recordId}`, { method: "DELETE", credentials: "include" });
   if (!response.ok) {
@@ -638,6 +758,14 @@ export type CatalogQuestion = {
   type: string;
   required: boolean;
   choices: string[];
+  referenceTable?: string | null;
+};
+
+export type CatalogCategory = {
+  id: string;
+  name: string;
+  detail: string;
+  position: number;
 };
 
 export type CatalogItemSummary = {
@@ -645,6 +773,8 @@ export type CatalogItemSummary = {
   name: string;
   detail: string;
   topic?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
   questions: CatalogQuestion[];
   fulfillment: string[];
 };
@@ -653,13 +783,61 @@ export type ServiceCatalog = {
   id: string;
   name: string;
   applicationCode: string;
+  categories?: CatalogCategory[];
   items: CatalogItemSummary[];
+};
+
+export type CatalogAvailabilityRule = {
+  subjectKind: "ROLE" | "GROUP" | string;
+  role?: string | null;
+  groupId?: string | null;
+  groupName?: string | null;
+};
+
+export type CatalogAdminItem = {
+  id: string;
+  name: string;
+  detail: string;
+  topic?: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  availability: CatalogAvailabilityRule[];
+};
+
+export type CatalogAdminCatalog = {
+  id: string;
+  name: string;
+  applicationCode: string;
+  categories: CatalogCategory[];
+  items: CatalogAdminItem[];
+};
+
+export type CatalogAdminResponse = {
+  catalogs: CatalogAdminCatalog[];
 };
 
 export type CatalogSubmitResult = {
   requestId: string;
   requestNumber: string;
   fulfillment: Array<{ id: string; number: string; shortDescription: string }>;
+  produced?: {
+    tableId: string;
+    tableLabel: string;
+    recordId: string;
+    number: string;
+  } | null;
+};
+
+export type CatalogProducerMapping = {
+  sourceKind: string;
+  sourceValue?: string | null;
+  targetField: string;
+};
+
+export type CatalogProducer = {
+  itemId: string;
+  targetTable: string;
+  mappings: CatalogProducerMapping[];
 };
 
 export type PortalSection = {
@@ -811,6 +989,189 @@ export function fetchCatalogs(): Promise<ServiceCatalog[]> {
   return request("/api/catalogs");
 }
 
+export function fetchCatalogAdmin(): Promise<CatalogAdminResponse> {
+  return request("/api/catalogs/admin");
+}
+
+export function saveCatalogCategories(
+  catalogId: string,
+  categories: Array<{ id?: string; name: string; detail?: string; position?: number }>,
+): Promise<CatalogAdminCatalog> {
+  return request(`/api/catalogs/${catalogId}/categories`, {
+    method: "PUT",
+    body: JSON.stringify({ categories }),
+  });
+}
+
+export function saveCatalogItemMeta(
+  itemId: string,
+  body: { name: string; detail?: string; topic?: string | null; categoryId?: string | null },
+): Promise<CatalogAdminItem> {
+  return request(`/api/catalogs/items/${itemId}/meta`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function saveCatalogItemAvailability(
+  itemId: string,
+  rules: Array<{ subjectKind: string; role?: string; groupId?: string }>,
+): Promise<CatalogAdminItem> {
+  return request(`/api/catalogs/items/${itemId}/availability`, {
+    method: "PUT",
+    body: JSON.stringify({ rules }),
+  });
+}
+
+export type CatalogOrderGuide = {
+  id: string;
+  name: string;
+  detail: string;
+  sharedSetId?: string | null;
+  sharedSetName?: string | null;
+  sharedVariables: CatalogQuestion[];
+  items: Array<{ id: string; name: string; catalogName: string }>;
+};
+
+export type CatalogOrderGuideSubmitResult = {
+  guideId: string;
+  requests: Array<{ itemId: string; itemName: string; result: CatalogSubmitResult }>;
+};
+
+export function fetchCatalogOrderGuides(): Promise<CatalogOrderGuide[]> {
+  return request("/api/catalogs/order-guides");
+}
+
+export function saveCatalogOrderGuide(input: {
+  id?: string;
+  name: string;
+  detail?: string;
+  sharedSetId?: string | null;
+  itemIds: string[];
+}): Promise<CatalogOrderGuide> {
+  return request("/api/catalogs/order-guides", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export function submitCatalogOrderGuide(
+  guideId: string,
+  answers: Record<string, string>,
+  comment: string,
+  itemIds?: string[],
+): Promise<CatalogOrderGuideSubmitResult> {
+  return request(`/api/catalogs/order-guides/${guideId}/submit`, {
+    method: "POST",
+    body: JSON.stringify({ answers, comment, itemIds }),
+  });
+}
+
+export type CatalogVariableSpec = {
+  label: string;
+  type: string;
+  required: boolean;
+  choices?: string[];
+  referenceTable?: string | null;
+};
+
+export type CatalogStoredVariables = {
+  requestId: string;
+  itemId: string;
+  variables: Array<{ label: string; type: string; value: string }>;
+};
+
+export type CatalogVariableSet = {
+  id: string;
+  name: string;
+  variables: CatalogQuestion[];
+};
+
+export function fetchCatalogVariableSets(): Promise<CatalogVariableSet[]> {
+  return request("/api/catalogs/variable-sets");
+}
+
+export function saveCatalogVariableSet(input: {
+  id?: string;
+  name: string;
+  variables: CatalogVariableSpec[];
+}): Promise<CatalogVariableSet> {
+  return request("/api/catalogs/variable-sets", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export function saveCatalogItemVariableSets(itemId: string, setIds: string[]): Promise<{
+  itemId: string;
+  setIds: string[];
+  variables: CatalogQuestion[];
+}> {
+  return request(`/api/catalogs/items/${itemId}/variable-sets`, {
+    method: "PUT",
+    body: JSON.stringify({ setIds }),
+  });
+}
+
+export function saveCatalogVariables(itemId: string, variables: CatalogVariableSpec[]): Promise<{ itemId: string; variables: CatalogQuestion[] }> {
+  return request(`/api/catalogs/items/${itemId}/variables`, {
+    method: "PUT",
+    body: JSON.stringify({ variables }),
+  });
+}
+
+export function fetchCatalogUiPolicies(itemId: string): Promise<UiPolicy[]> {
+  return request(`/api/catalogs/items/${itemId}/ui-policies`);
+}
+
+export function createCatalogUiPolicy(itemId: string, body: {
+  whenField?: string;
+  whenValue?: string;
+  conditions?: UiPolicyCondition[];
+  thenField: string;
+  effect: "HIDE" | "REQUIRE" | "READ_ONLY";
+}): Promise<UiPolicy> {
+  return request(`/api/catalogs/items/${itemId}/ui-policies`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchCatalogClientScripts(itemId: string): Promise<ClientScript[]> {
+  return request(`/api/catalogs/items/${itemId}/client-scripts`);
+}
+
+export function createCatalogClientScript(itemId: string, body: {
+  name: string;
+  whenType: ClientScriptWhen;
+  fieldName?: string;
+  script: string;
+  active?: boolean;
+}): Promise<ClientScript> {
+  return request(`/api/catalogs/items/${itemId}/client-scripts`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchCatalogProducer(itemId: string): Promise<CatalogProducer> {
+  return request(`/api/catalogs/items/${itemId}/producer`);
+}
+
+export function saveCatalogProducer(itemId: string, input: {
+  targetTable: string;
+  mappings: CatalogProducerMapping[];
+}): Promise<CatalogProducer> {
+  return request(`/api/catalogs/items/${itemId}/producer`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export function fetchCatalogRequestVariables(requestId: string): Promise<CatalogStoredVariables> {
+  return request(`/api/catalogs/requests/${requestId}/variables`);
+}
+
 export function submitCatalogItem(itemId: string, answers: Record<string, string>, comment: string): Promise<CatalogSubmitResult> {
   return request(`/api/catalogs/items/${itemId}/submit`, {
     method: "POST",
@@ -845,6 +1206,48 @@ export type SlaClock = {
   breachAt: string;
   breachedAt: string | null;
 };
+
+export type WorkspaceHomeItem = {
+  tableId: string;
+  tableLabel: string;
+  recordId: string;
+  number: string;
+  shortDescription: string;
+  state: string;
+};
+
+export type WorkspaceHomeApproval = {
+  id: string;
+  flowName: string;
+  tableId: string;
+  recordId: string;
+  askedAt: string;
+};
+
+export type WorkspaceHomeNotice = {
+  id: string;
+  subject: string;
+  body: string;
+  createdAt: string;
+};
+
+export type WorkspaceHome = {
+  persona: "agent" | "employee" | string;
+  myWork: WorkspaceHomeItem[];
+  myWorkCount: number;
+  myRequests: WorkspaceHomeItem[];
+  myRequestsCount: number;
+  unassigned: WorkspaceHomeItem[];
+  unassignedCount: number;
+  pendingApprovals: WorkspaceHomeApproval[];
+  pendingApprovalCount: number;
+  recentNotifications: WorkspaceHomeNotice[];
+  notificationCount: number;
+};
+
+export function fetchWorkspaceHome(): Promise<WorkspaceHome> {
+  return request("/api/workspace/home");
+}
 
 export function fetchApprovals(): Promise<Approval[]> {
   return request("/api/approvals");
@@ -1288,6 +1691,26 @@ export function saveProperty(body: SystemProperty): Promise<SystemProperty> {
   return request("/api/properties", { method: "PUT", body: JSON.stringify(body) });
 }
 
+export type InstanceBranding = {
+  logoText: string;
+  primaryColor: string;
+  loginBanner: string;
+  defaultHome: string;
+};
+
+export async function fetchBranding(instanceSlug?: string): Promise<InstanceBranding> {
+  const query = instanceSlug && instanceSlug.trim() !== "" ? `?instance=${encodeURIComponent(instanceSlug.trim())}` : "";
+  const response = await fetch(`/api/branding${query}`, { credentials: "include" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Unable to load branding"));
+  }
+  return (await response.json()) as InstanceBranding;
+}
+
+export function saveBranding(body: InstanceBranding): Promise<InstanceBranding> {
+  return request("/api/branding", { method: "PUT", body: JSON.stringify(body) });
+}
+
 export type OutboundAddress = {
   address: string;
 };
@@ -1342,6 +1765,7 @@ export type ReportCondition = {
   field: string;
   operator: string;
   value: string;
+  or?: boolean;
 };
 
 export type ReportSummary = {

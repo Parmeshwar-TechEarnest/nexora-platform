@@ -35,6 +35,9 @@ public class CatalogItem {
 	@Column(length = 80)
 	private String topic;
 
+	@Column(name = "category_id")
+	private UUID categoryId;
+
 	@Column(nullable = false)
 	private Instant createdAt;
 
@@ -76,6 +79,14 @@ public class CatalogItem {
 
 	public void setTopic(String topic) {
 		this.topic = topic;
+	}
+
+	public UUID getCategoryId() {
+		return categoryId;
+	}
+
+	public void setCategoryId(UUID categoryId) {
+		this.categoryId = categoryId;
 	}
 
 	public Instant getCreatedAt() {

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { MfaRequiredError } from "../api";
+import { fetchBranding, MfaRequiredError } from "../api";
+import type { InstanceBranding } from "../api";
 import { useAuth } from "../auth";
+import { applyBrandingToDocument, defaultBranding } from "../branding";
 
 const proofsStarted = new Set<string>();
 
@@ -17,6 +19,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [provider, setProvider] = useState<string | null>(null);
+  const [branding, setBranding] = useState<InstanceBranding>(() => defaultBranding());
 
   async function lookupProvider(slug: string) {
     const instance = slug.trim();
@@ -37,6 +40,31 @@ export function LoginPage() {
       setProvider(null);
     }
   }
+
+  async function lookupBranding(slug: string) {
+    const instance = slug.trim();
+    if (instance === "") {
+      const fallback = defaultBranding();
+      setBranding(fallback);
+      applyBrandingToDocument(fallback);
+      return;
+    }
+    try {
+      const next = await fetchBranding(instance);
+      setBranding(next);
+      applyBrandingToDocument(next);
+    } catch {
+      const fallback = defaultBranding();
+      setBranding(fallback);
+      applyBrandingToDocument(fallback);
+    }
+  }
+
+  useEffect(() => {
+    void lookupBranding(instanceSlug);
+    // Initial load for the default instance only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const proof = params.get("proof");
   useEffect(() => {
@@ -92,13 +120,21 @@ export function LoginPage() {
     }
   }
 
+  const logo = branding.logoText.trim() || "Nexora";
+  const mark = logo.slice(0, 1).toUpperCase();
+
   return (
-    <main className="sign-in-shell">
+    <main className="sign-in-shell" data-login-branding="true">
       <form className="sign-in-card" onSubmit={onSubmit}>
-        <div className="brand-mark" aria-hidden="true">
-          P
+        <div className="brand-mark" aria-hidden="true" data-login-logo-mark="true">
+          {mark}
         </div>
-        <h1 className="h3 mt-3 mb-1">Log in</h1>
+        <h1 className="h3 mt-3 mb-1" data-login-logo-text="true">{logo}</h1>
+        {branding.loginBanner.trim() ? (
+          <div className="alert alert-info" role="status" data-login-banner="true">
+            {branding.loginBanner}
+          </div>
+        ) : null}
         <p className="text-secondary mb-4">
           {mfaPending
             ? "Enter the 6-digit code from your authenticator app."
@@ -125,6 +161,7 @@ export function LoginPage() {
                 }}
                 onBlur={() => {
                   void lookupProvider(instanceSlug);
+                  void lookupBranding(instanceSlug);
                 }}
                 required
               />
