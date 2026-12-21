@@ -867,7 +867,7 @@ button.status-pill {
 
 @media (max-width: 800px) {
   .sn-body {
-    flex-direction: column;
+  flex-direction: column;
   }
 
   .sn-nav {

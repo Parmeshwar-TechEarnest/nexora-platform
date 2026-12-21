@@ -24,6 +24,7 @@ public class JobRunner {
 		Instant now = Instant.now();
 		jobService.runDue(now);
 		behaviorService.markDueBreaches(now);
+		behaviorService.runDueScheduledFlows(now);
 	}
 
 }

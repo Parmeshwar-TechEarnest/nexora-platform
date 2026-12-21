@@ -29,6 +29,8 @@ import com.platform.domain.PlatformUser;
 import com.platform.domain.PlatformUserRepository;
 import com.platform.domain.SlaClock;
 import com.platform.domain.SlaClockRepository;
+import com.platform.flows.FlowErrorLogService;
+import com.platform.flows.FlowResponses;
 import com.platform.records.RecordService;
 import com.platform.records.SaveRecordRequest;
 import org.springframework.http.HttpStatus;
@@ -50,6 +52,7 @@ import java.util.UUID;
 public class BehaviorService {
 
 	private static final ThreadLocal<Integer> DEPTH = ThreadLocal.withInitial(() -> 0);
+	private static final System.Logger LOGGER = System.getLogger(BehaviorService.class.getName());
 
 	private final JsonMapper json = JsonMapper.builder().build();
 	private final BehaviorDefinitionRepository definitionRepository;
@@ -66,6 +69,7 @@ public class BehaviorService {
 	private final PlatformGroupRepository groupRepository;
 	private final EffectiveRoleService roleService;
 	private final MailGateway mailGateway;
+	private final FlowErrorLogService flowErrorLogService;
 
 	public BehaviorService(
 			BehaviorDefinitionRepository definitionRepository,
@@ -81,7 +85,8 @@ public class BehaviorService {
 			PlatformUserRepository userRepository,
 			PlatformGroupRepository groupRepository,
 			EffectiveRoleService roleService,
-			MailGateway mailGateway
+			MailGateway mailGateway,
+			FlowErrorLogService flowErrorLogService
 	) {
 		this.definitionRepository = definitionRepository;
 		this.runRepository = runRepository;
@@ -97,6 +102,7 @@ public class BehaviorService {
 		this.groupRepository = groupRepository;
 		this.roleService = roleService;
 		this.mailGateway = mailGateway;
+		this.flowErrorLogService = flowErrorLogService;
 	}
 
 	@Transactional
@@ -148,6 +154,162 @@ public class BehaviorService {
 			}
 		}
 		return values;
+	}
+
+	@Transactional
+	public void startMatching(PlatformPrincipal principal, DataTable table, UUID recordId, String timing) {
+		List<FieldDefinition> fields = catalogService.fieldsOf(table);
+		StoredRecord record = physicalTableStore.require(table.getStorageName(), principal.getInstanceId(), recordId, fields);
+		int depth = DEPTH.get();
+		if (depth > 4) {
+			return;
+		}
+		DEPTH.set(depth + 1);
+		try {
+			startFlows(principal, table, fields, recordId, record.values(), timing);
+		} finally {
+			if (depth == 0) {
+				DEPTH.remove();
+			} else {
+				DEPTH.set(depth);
+			}
+		}
+	}
+
+	@Transactional
+	public int runDueScheduledFlows(Instant now) {
+		Instant when = now == null ? Instant.now() : now;
+		int started = 0;
+		for (BehaviorDefinition definition : definitionRepository.findAll()) {
+			if (definition.getKind() != BehaviorKind.FLOW) {
+				continue;
+			}
+			PackageDocument.FlowSpec flow = json.readValue(definition.getDetail(), PackageDocument.FlowSpec.class);
+			if (!"SCHEDULE".equals(flow.when())) {
+				continue;
+			}
+			if (ranToday(definition, when)) {
+				continue;
+			}
+			if (startScheduled(definition, flow)) {
+				started += 1;
+			}
+		}
+		return started;
+	}
+
+	@Transactional
+	public int runScheduledFlows(PlatformPrincipal principal) {
+		requireAdmin(principal);
+		int started = 0;
+		for (BehaviorDefinition definition : definitions(principal.getInstanceId(), BehaviorKind.FLOW)) {
+			PackageDocument.FlowSpec flow = json.readValue(definition.getDetail(), PackageDocument.FlowSpec.class);
+			if (!"SCHEDULE".equals(flow.when())) {
+				continue;
+			}
+			if (startScheduled(definition, flow)) {
+				started += 1;
+			}
+		}
+		return started;
+	}
+
+	@Transactional(readOnly = true)
+	public FlowResponses.FlowTestRunResponse dryRun(PlatformPrincipal principal, UUID flowId, UUID recordId) {
+		requireAdmin(principal);
+		BehaviorDefinition definition = definitionRepository.findById(flowId)
+				.filter(item -> item.getInstance().getId().equals(principal.getInstanceId()))
+				.filter(item -> item.getKind() == BehaviorKind.FLOW)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flow not found"));
+		PackageDocument.FlowSpec flow = json.readValue(definition.getDetail(), PackageDocument.FlowSpec.class);
+		DataTable table = requireTable(principal.getInstanceId(), flow.table());
+		List<FieldDefinition> fields = catalogService.fieldsOf(table);
+		com.platform.records.RecordResponse sample = recordService.get(principal, table.getId(), recordId);
+		Map<String, String> values = sample.values();
+		String name = blank(flow.name()) ? definition.getName() : flow.name();
+		Instant testedAt = Instant.now();
+		List<PackageDocument.StepSpec> configured = flow.steps() == null ? List.of() : flow.steps();
+
+		if (!alwaysOrEquals(fields, values, flow.conditionField(), flow.conditionValue())) {
+			List<FlowResponses.FlowTestStepResponse> skipped = new ArrayList<>();
+			for (int index = 0; index < configured.size(); index++) {
+				skipped.add(new FlowResponses.FlowTestStepResponse(
+						index,
+						text(configured.get(index).action()),
+						"SKIPPED",
+						"Flow condition did not match the sample record",
+						""
+				));
+			}
+			return new FlowResponses.FlowTestRunResponse(
+					flowId, name, table.getLabel(), recordId, "SKIPPED",
+					"Flow condition did not match the sample record", testedAt, skipped
+			);
+		}
+
+		List<PackageDocument.StepSpec> steps;
+		try {
+			steps = expandSteps(principal.getInstanceId(), table, flow, new ArrayList<>(), 0);
+		} catch (RuntimeException failure) {
+			String message = failureMessage(failure);
+			return new FlowResponses.FlowTestRunResponse(
+					flowId, name, table.getLabel(), recordId, "FAILED",
+					"Flow steps could not be expanded", testedAt,
+					List.of(new FlowResponses.FlowTestStepResponse(0, "SUBFLOW", "FAILED", "", message))
+			);
+		}
+
+		List<FlowResponses.FlowTestStepResponse> results = new ArrayList<>();
+		for (int index = 0; index < steps.size(); index++) {
+			PackageDocument.StepSpec step = steps.get(index);
+			try {
+				String detail = previewStep(principal, table, fields, values, step);
+				results.add(new FlowResponses.FlowTestStepResponse(index, step.action(), "PASSED", detail, ""));
+			} catch (RuntimeException failure) {
+				String message = failureMessage(failure);
+				results.add(new FlowResponses.FlowTestStepResponse(index, step.action(), "FAILED", "", message));
+				for (int remaining = index + 1; remaining < steps.size(); remaining++) {
+					results.add(new FlowResponses.FlowTestStepResponse(
+							remaining,
+							steps.get(remaining).action(),
+							"SKIPPED",
+							"An earlier step failed",
+							""
+					));
+				}
+				return new FlowResponses.FlowTestRunResponse(
+						flowId, name, table.getLabel(), recordId, "FAILED",
+						"Dry run stopped at step " + (index + 1), testedAt, results
+				);
+			}
+		}
+		return new FlowResponses.FlowTestRunResponse(
+				flowId, name, table.getLabel(), recordId, "PASSED",
+				"Dry run completed without changing records or sending notifications", testedAt, results
+		);
+	}
+
+	@Transactional
+	public InboundEmailResult acceptInboundEmail(PlatformPrincipal principal, String from, String subject, String body, String tableLabel) {
+		String title = subject == null ? "" : subject.trim();
+		if (title.isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inbound email needs a subject");
+		}
+		DataTable table = requireTable(principal.getInstanceId(), blank(tableLabel) ? "Incident" : tableLabel);
+		List<FieldDefinition> fields = catalogService.fieldsOf(table);
+		Map<String, String> values = new LinkedHashMap<>();
+		putIfPresent(fields, values, "short_description", title);
+		putIfPresent(fields, values, "description", body == null ? "" : body.trim());
+		PlatformUser opener = personByEmail(principal.getInstanceId(), from);
+		if (opener == null) {
+			opener = userRepository.findById(principal.getUserId()).orElse(null);
+		}
+		if (opener != null) {
+			putIfPresent(fields, values, "opened_for", opener.getId().toString());
+		}
+		com.platform.records.RecordResponse created = recordService.createGenerated(principal, table.getId(), values);
+		startMatching(principal, table, created.id(), "INBOUND_EMAIL");
+		return new InboundEmailResult(table.getId(), table.getLabel(), created.id(), text(created.values().get("number")));
 	}
 
 	@Transactional
@@ -281,22 +443,116 @@ public class BehaviorService {
 
 	private void execute(PlatformPrincipal actor, FlowRun run, DataTable table, List<FieldDefinition> fields, Map<String, String> values) {
 		PackageDocument.FlowSpec flow = json.readValue(run.getDefinition().getDetail(), PackageDocument.FlowSpec.class);
-		List<PackageDocument.StepSpec> steps = flow.steps() == null ? List.of() : flow.steps();
+		List<PackageDocument.StepSpec> steps;
+		try {
+			steps = expandSteps(actor.getInstanceId(), table, flow, new ArrayList<>(), 0);
+		} catch (RuntimeException failure) {
+			int index = 0;
+			if (flow.steps() != null) {
+				for (int candidate = 0; candidate < flow.steps().size(); candidate++) {
+					if ("SUBFLOW".equals(flow.steps().get(candidate).action())) {
+						index = candidate;
+						break;
+					}
+				}
+			}
+			recordFlowError(actor, run, table, index, "SUBFLOW", failure);
+			throw failure;
+		}
 		for (int index = run.getNextStep(); index < steps.size(); index++) {
 			PackageDocument.StepSpec step = steps.get(index);
-			switch (step.action()) {
-				case "APPROVAL" -> {
-					ask(actor, run, table, fields, values, step, index);
-					return;
+			try {
+				switch (step.action()) {
+					case "APPROVAL" -> {
+						ask(actor, run, table, fields, values, step, index);
+						return;
+					}
+					case "TASK" -> createTask(actor, table, run.getRecordId(), values, step);
+					case "NOTIFY" -> notify(actor, table, fields, values, run.getRecordId(), step);
+					case "SET" -> setRelated(actor, table, fields, values, step);
+					default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A flow step asks for approval, creates a task, sends a notification, calls a subflow, or sets a field");
 				}
-				case "TASK" -> createTask(actor, table, run.getRecordId(), values, step);
-				case "NOTIFY" -> notify(actor, table, fields, values, run.getRecordId(), step);
-				case "SET" -> setRelated(actor, table, fields, values, step);
-				default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A flow step asks for approval, creates a task, sends a notification, or sets a field");
+			} catch (RuntimeException failure) {
+				recordFlowError(actor, run, table, index, text(step.action()), failure);
+				throw failure;
 			}
 		}
 		run.setNextStep(steps.size());
 		run.setStatus("COMPLETED");
+	}
+
+	private void recordFlowError(
+			PlatformPrincipal actor,
+			FlowRun run,
+			DataTable table,
+			int stepIndex,
+			String action,
+			RuntimeException failure
+	) {
+		try {
+			flowErrorLogService.record(
+					actor.getInstanceId(),
+					run.getDefinition().getId(),
+					table.getId(),
+					run.getRecordId(),
+					actor.getUserId(),
+					stepIndex,
+					action,
+					failureMessage(failure)
+			);
+		} catch (RuntimeException logFailure) {
+			LOGGER.log(System.Logger.Level.ERROR, "Could not persist flow execution error", logFailure);
+			failure.addSuppressed(logFailure);
+		}
+	}
+
+	private List<PackageDocument.StepSpec> expandSteps(
+			UUID instanceId,
+			DataTable table,
+			PackageDocument.FlowSpec flow,
+			List<String> stack,
+			int depth
+	) {
+		if (depth > 4) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A subflow cannot nest more than four levels");
+		}
+		List<PackageDocument.StepSpec> expanded = new ArrayList<>();
+		for (PackageDocument.StepSpec step : flow.steps() == null ? List.<PackageDocument.StepSpec>of() : flow.steps()) {
+			if (!"SUBFLOW".equals(step.action())) {
+				expanded.add(step);
+				continue;
+			}
+			String name = blank(step.subflow()) ? "" : step.subflow().trim();
+			if (name.isEmpty()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A subflow step needs a callable flow");
+			}
+			if (stack.stream().anyMatch(name::equalsIgnoreCase)) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A subflow cannot call itself");
+			}
+			PackageDocument.FlowSpec child = requireCallable(instanceId, name, table);
+			stack.add(name);
+			expanded.addAll(expandSteps(instanceId, table, child, stack, depth + 1));
+			stack.remove(stack.size() - 1);
+		}
+		return expanded;
+	}
+
+	private PackageDocument.FlowSpec requireCallable(UUID instanceId, String name, DataTable table) {
+		for (BehaviorDefinition definition : definitions(instanceId, BehaviorKind.FLOW)) {
+			PackageDocument.FlowSpec flow = json.readValue(definition.getDetail(), PackageDocument.FlowSpec.class);
+			String flowName = blank(flow.name()) ? definition.getName() : flow.name();
+			if (!name.equalsIgnoreCase(flowName) && !name.equalsIgnoreCase(definition.getName())) {
+				continue;
+			}
+			if (!"SUBFLOW".equals(flow.when())) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, name + " is not a callable subflow");
+			}
+			if (!sameTable(table, flow.table())) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, name + " runs on a different table");
+			}
+			return flow;
+		}
+		throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown subflow " + name);
 	}
 
 	private void recordDecision(FlowRun run, String choice) {
@@ -356,6 +612,78 @@ public class BehaviorService {
 			values.put("opened_for", openedFor);
 		}
 		recordService.create(actor, target.getId(), new SaveRecordRequest(values));
+	}
+
+	private String previewStep(
+			PlatformPrincipal actor,
+			DataTable source,
+			List<FieldDefinition> sourceFields,
+			Map<String, String> sourceValues,
+			PackageDocument.StepSpec step
+	) {
+		return switch (step.action()) {
+			case "APPROVAL" -> {
+				PlatformUser approver = person(actor.getInstanceId(), sourceFields, sourceValues, step.approverField());
+				yield "Would request approval from " + approver.getUsername() + "; no approval is created.";
+			}
+			case "NOTIFY" -> {
+				BehaviorDefinition definition = notification(actor.getInstanceId(), step.notification());
+				PackageDocument.NotificationSpec spec = json.readValue(definition.getDetail(), PackageDocument.NotificationSpec.class);
+				PlatformUser recipient = person(actor.getInstanceId(), sourceFields, sourceValues, step.recipientField());
+				String subject = fill(spec.subject(), sourceFields, sourceValues);
+				yield "Would notify " + recipient.getUsername() + " with subject \"" + subject + "\"; no message is sent.";
+			}
+			case "TASK" -> {
+				DataTable target = requireTable(actor.getInstanceId(), step.taskTable());
+				if (!target.isExtendsTask()) {
+					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A flow task uses a table that extends Task");
+				}
+				yield "Would create a task in " + target.getLabel() + " assigned to " + step.assignmentGroup() + "; no task is created.";
+			}
+			case "SET" -> previewSet(actor, sourceFields, sourceValues, step);
+			default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported flow test step " + step.action());
+		};
+	}
+
+	private String previewSet(
+			PlatformPrincipal actor,
+			List<FieldDefinition> sourceFields,
+			Map<String, String> sourceValues,
+			PackageDocument.StepSpec step
+	) {
+		DataTable target = requireTable(actor.getInstanceId(), step.taskTable());
+		List<FieldDefinition> targetFields = catalogService.fieldsOf(target);
+		String matchName = blank(step.matchField()) ? "" : field(targetFields, step.matchField()).getName();
+		String wanted = blank(step.matchFrom())
+				? sourceValues.getOrDefault("opened_for", "")
+				: sourceValues.getOrDefault(field(sourceFields, step.matchFrom()).getName(), "");
+		String whenName = blank(step.whenField()) ? "" : field(targetFields, step.whenField()).getName();
+		List<String> assignmentFields = new ArrayList<>();
+		for (PackageDocument.Assignment assignment : step.assignments() == null ? List.<PackageDocument.Assignment>of() : step.assignments()) {
+			FieldDefinition destination = field(targetFields, assignment.field());
+			resolve(actor, sourceFields, sourceValues, assignment.value());
+			assignmentFields.add(destination.getLabel());
+		}
+		if (assignmentFields.isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A set step needs at least one field assignment");
+		}
+		List<com.platform.records.RecordResponse> matches = recordService.list(actor, target.getId()).stream()
+				.filter(row -> matchName.isEmpty() || wanted.equals(row.values().getOrDefault(matchName, "")))
+				.filter(row -> whenName.isEmpty() || row.values().getOrDefault(whenName, "").trim()
+						.equals((step.whenValue() == null ? "" : step.whenValue()).trim()))
+				.toList();
+		boolean updateExisting = step.updateExisting() == null || step.updateExisting();
+		if (matches.isEmpty()) {
+			if (Boolean.TRUE.equals(step.createIfMissing())) {
+				return "Would create a " + target.getLabel() + " record and set " + String.join(", ", assignmentFields) + "; no record is created.";
+			}
+			return "No matching " + target.getLabel() + " records; no changes are made.";
+		}
+		if (!updateExisting) {
+			return "Found " + matches.size() + " matching " + target.getLabel() + " record(s); updates are disabled.";
+		}
+		return "Would update " + matches.size() + " matching " + target.getLabel()
+				+ " record(s), setting " + String.join(", ", assignmentFields) + "; no records are changed.";
 	}
 
 	private void setRelated(PlatformPrincipal actor, DataTable source, List<FieldDefinition> sourceFields, Map<String, String> sourceValues, PackageDocument.StepSpec step) {
@@ -686,8 +1014,86 @@ public class BehaviorService {
 		return blank(sla.schedule()) ? "CLOCK" : sla.schedule();
 	}
 
+	private boolean startScheduled(BehaviorDefinition definition, PackageDocument.FlowSpec flow) {
+		if (blank(flow.table()) || flow.steps() == null || flow.steps().isEmpty()) {
+			return false;
+		}
+		PlatformUser admin = userRepository.findFirstByInstanceIdAndRole(definition.getInstance().getId(), "ADMIN").orElse(null);
+		if (admin == null) {
+			return false;
+		}
+		PlatformPrincipal actor = roleService.load(admin.getId());
+		DataTable table = requireTable(actor.getInstanceId(), flow.table());
+		List<FieldDefinition> fields = catalogService.fieldsOf(table);
+		Map<String, String> values = new LinkedHashMap<>();
+		putIfPresent(fields, values, "short_description", blank(flow.name()) ? definition.getName() : flow.name());
+		putIfPresent(fields, values, "opened_for", admin.getId().toString());
+		com.platform.records.RecordResponse created = recordService.createGenerated(actor, table.getId(), values);
+		startMatching(actor, table, created.id(), "SCHEDULE");
+		return true;
+	}
+
+	private boolean ranToday(BehaviorDefinition definition, Instant now) {
+		java.time.LocalDate today = now.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+		return runRepository.findByInstance_IdAndDefinition_IdOrderByStartedAtDesc(
+				definition.getInstance().getId(),
+				definition.getId()
+		).stream().anyMatch(run -> run.getStartedAt() != null
+				&& run.getStartedAt().atZone(java.time.ZoneOffset.UTC).toLocalDate().equals(today));
+	}
+
+	private void putIfPresent(List<FieldDefinition> fields, Map<String, String> values, String name, String value) {
+		for (FieldDefinition field : fields) {
+			if (name.equals(field.getName())) {
+				values.put(name, value == null ? "" : value);
+				return;
+			}
+		}
+	}
+
+	private PlatformUser personByEmail(UUID instanceId, String from) {
+		if (blank(from)) {
+			return null;
+		}
+		String email = from.trim();
+		int start = email.indexOf('<');
+		int end = email.indexOf('>');
+		if (start >= 0 && end > start) {
+			email = email.substring(start + 1, end).trim();
+		}
+		for (PlatformUser user : userRepository.findByInstanceIdOrderByDisplayNameAsc(instanceId)) {
+			if (email.equalsIgnoreCase(user.getEmail())) {
+				return user;
+			}
+		}
+		return null;
+	}
+
+	private void requireAdmin(PlatformPrincipal principal) {
+		if (principal.getRoles() == null || !principal.getRoles().contains("ADMIN")) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access is required");
+		}
+	}
+
+	private String text(String value) {
+		return value == null ? "" : value;
+	}
+
 	private boolean blank(String value) {
 		return value == null || value.isBlank();
+	}
+
+	private String failureMessage(RuntimeException failure) {
+		String message = failure instanceof ResponseStatusException status && status.getReason() != null
+				? status.getReason()
+				: failure.getMessage();
+		if (blank(message)) {
+			message = failure.getClass().getSimpleName();
+		}
+		return message.length() > 2000 ? message.substring(0, 2000) : message;
+	}
+
+	public record InboundEmailResult(UUID tableId, String table, UUID recordId, String number) {
 	}
 
 	private <T> List<T> list(List<T> values) {

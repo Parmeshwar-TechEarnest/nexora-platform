@@ -41,6 +41,7 @@ export function StudioHomePage() {
           <Link className="btn btn-outline-secondary btn-sm" to="/tables/new">Create New</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/studio/catalog">Service Catalog</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/studio/knowledge">Knowledge</Link>
+          <Link className="btn btn-outline-secondary btn-sm" to="/studio/flows">Flow builder</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/admin">Open Admin</Link>
           <Link className="btn btn-outline-secondary btn-sm" to="/home">Open Work</Link>
         </div>

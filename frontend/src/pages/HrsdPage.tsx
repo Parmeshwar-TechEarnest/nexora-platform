@@ -442,6 +442,9 @@ export function HrsdPage() {
           number: saved.values.number ?? "",
           subject: saved.values.subject ?? "",
           body: saved.values.body ?? "",
+          issueStatus: saved.values.issue_status ?? "",
+          provider: saved.values.provider ?? "",
+          envelopeId: saved.values.envelope_id ?? "",
         },
         ...current,
       ]);

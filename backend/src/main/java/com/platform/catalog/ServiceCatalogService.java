@@ -3,6 +3,7 @@ package com.platform.catalog;
 import com.platform.applications.ModuleAccess;
 import com.platform.applications.PackageDocument;
 import com.platform.auth.PlatformPrincipal;
+import com.platform.behavior.BehaviorService;
 import com.platform.domain.AccessDecision;
 import com.platform.domain.AccessOperation;
 import com.platform.domain.AccessRule;
@@ -98,6 +99,7 @@ public class ServiceCatalogService {
 	private final JsonValues jsonValues;
 	private final ModuleAccess moduleAccess;
 	private final CatalogItemUiPolicyService itemUiPolicyService;
+	private final BehaviorService behaviorService;
 
 	public ServiceCatalogService(
 			ServiceCatalogRepository catalogRepository,
@@ -125,7 +127,8 @@ public class ServiceCatalogService {
 			PhysicalTableStore physicalTableStore,
 			JsonValues jsonValues,
 			ModuleAccess moduleAccess,
-			CatalogItemUiPolicyService itemUiPolicyService
+			CatalogItemUiPolicyService itemUiPolicyService,
+			BehaviorService behaviorService
 	) {
 		this.catalogRepository = catalogRepository;
 		this.itemRepository = itemRepository;
@@ -153,6 +156,7 @@ public class ServiceCatalogService {
 		this.jsonValues = jsonValues;
 		this.moduleAccess = moduleAccess;
 		this.itemUiPolicyService = itemUiPolicyService;
+		this.behaviorService = behaviorService;
 	}
 
 	@Transactional
@@ -384,6 +388,7 @@ public class ServiceCatalogService {
 			requestValues.put("comments", request.comment().trim());
 		}
 		RecordResponse created = recordService.createGenerated(principal, requestTable.getId(), requestValues);
+		behaviorService.startMatching(principal, requestTable, created.id(), "CATALOG_SUBMIT");
 		storeAnswers(catalog.getInstance().getId(), created.id(), item.getId(), answered);
 		CatalogSubmitResponse.ProducedRecord produced = null;
 		CatalogRecordProducer producer = producerRepository.findById(item.getId()).orElse(null);
@@ -406,6 +411,7 @@ public class ServiceCatalogService {
 				values.putIfAbsent("parent", created.id().toString());
 			}
 			RecordResponse producedRecord = recordService.createGenerated(principal, target.getId(), values);
+			behaviorService.startMatching(principal, target, producedRecord.id(), "CATALOG_SUBMIT");
 			produced = new CatalogSubmitResponse.ProducedRecord(
 					target.getId(),
 					target.getLabel(),
@@ -433,6 +439,7 @@ public class ServiceCatalogService {
 					enrichLifecycle(principal, catalog.getInstance(), values, answers);
 				}
 				RecordResponse task = recordService.createGenerated(principal, target.getId(), values);
+				behaviorService.startMatching(principal, target, task.id(), "CATALOG_SUBMIT");
 				tasks.add(new CatalogSubmitResponse.TaskResponse(task.id(), task.values().get("number"), fulfillment.getShortDescription()));
 			}
 		}

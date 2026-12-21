@@ -106,8 +106,43 @@ public record PackageDocument(
 			String whenValue,
 			Boolean createIfMissing,
 			Boolean updateExisting,
-			List<Assignment> assignments
+			List<Assignment> assignments,
+			String subflow
 	) {
+		public StepSpec(
+				String action,
+				String approverField,
+				String taskTable,
+				String shortDescription,
+				String assignmentGroup,
+				String notification,
+				String recipientField,
+				String matchField,
+				String matchFrom,
+				String whenField,
+				String whenValue,
+				Boolean createIfMissing,
+				Boolean updateExisting,
+				List<Assignment> assignments
+		) {
+			this(
+					action,
+					approverField,
+					taskTable,
+					shortDescription,
+					assignmentGroup,
+					notification,
+					recipientField,
+					matchField,
+					matchFrom,
+					whenField,
+					whenValue,
+					createIfMissing,
+					updateExisting,
+					assignments,
+					null
+			);
+		}
 	}
 
 	public record Assignment(String field, String value) {

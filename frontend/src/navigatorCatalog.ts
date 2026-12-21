@@ -102,6 +102,7 @@ export function buildNavigatorSections(
         { label: "Create New", to: "/tables/new", keywords: ["create", "table"] },
         { label: "Service Catalog", to: "/studio/catalog", keywords: ["catalog", "categories", "topics", "availability"] },
         { label: "Knowledge", to: "/studio/knowledge", keywords: ["knowledge", "kb", "articles", "categories"] },
+        { label: "Flow builder", to: "/studio/flows", keywords: ["flow", "workflow", "approval", "notify", "subflow"] },
       ],
     });
   }

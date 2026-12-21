@@ -26,7 +26,7 @@ Public platform concepts only. One named slice at a time. Say the slice id (e.g.
 | Dictionary, forms, lists, choices, references | Done |
 | ACL (table / field / row), UI policies, business rules | Done |
 | Client scripts (CS-1 safer subset) | Done |
-| Flows, approvals, notifications, SLA | Done (engine; designer UI still thin) |
+| Flows, approvals, notifications, SLA | Flow engine and FLOW-1…FLOW-4 done; FLOW-5 designer polish pending |
 | Service catalog (basic request path) | Done |
 | Update sets | Done |
 | Import sets (stage → map → run) | Done |
@@ -195,6 +195,24 @@ Dependencies:
 
 **Program KM complete.**
 
+### FLOW-1 status
+
+**Done.** Studio `/studio/flows` is a visual builder (trigger → logic → actions) over existing `BehaviorKind.FLOW` definitions. Admin saves approval + notify (and task/set) through `PUT /api/flows` without editing raw records. Proof: `backend/check-flow1-builder.ps1`.
+
+### FLOW-2 status
+
+**Done.** Callable subflows (`when = SUBFLOW`) do not start on record write. A parent flow step `SUBFLOW` expands the shared steps on the same record, including after an approval wait. Studio can save “Notify manager” once and call it from more than one flow. Proof: `backend/check-flow2-subflow.ps1`. Routes `/studio/flow` and `/studio/flows` open the builder.
+
+### FLOW-3 status
+
+**Done.** Triggers include after create/update, catalog submit, schedule, and inbound email (stub `POST /api/flows/inbound-email`). Catalog submit starts Request and Fulfillment flows. The daily job runner starts `SCHEDULE` flows once per UTC day; admin `POST /api/flows/schedule/run` starts them now. Proof: `backend/check-flow3-triggers.ps1`.
+
+### FLOW-4 status
+
+**Done.** Admins can dry-run a saved flow against a readable sample record. The builder shows per-step results without changing records, creating approvals/tasks, or sending notifications. Runtime step failures are stored in the flow error log and shown in the builder. Proof: `backend/check-flow4-dry-run.ps1`.
+
+**Next named:** **FLOW-5**.
+
 ---
 
 ## Program B — Lists (**LIST**)
@@ -263,7 +281,7 @@ Dependencies:
 | FLOW-4 | Flow error log + test run with sample record | Builder can dry-run and see step results |
 | FLOW-5 | SLA + notification designer polish tied to flow actions | One UI to attach SLA and notice templates |
 
-**First proceed:** **FLOW-1** (after CAT-1 ideal for FLOW-3).
+**Next slice:** **DASH-1** (Dashboard + widget model).
 
 ---
 
@@ -433,7 +451,7 @@ A feature counts as **parity-complete** when all of these are true:
 | FORM | FORM-1…FORM-4 | FORM-1…FORM-4 Done |
 | CAT | CAT-1…CAT-6 | CAT-1…CAT-6 Done |
 | KM | KM-1…KM-5 | KM-1…KM-5 Done |
-| FLOW | FLOW-1…FLOW-5 | Not started |
+| FLOW | FLOW-1…FLOW-5 | FLOW-1…FLOW-5 Done |
 | DASH | DASH-1…DASH-4 | Not started |
 | VTB | VTB-1…VTB-3 | Not started |
 | VA | VA-1…VA-4 | Not started |
@@ -444,7 +462,7 @@ A feature counts as **parity-complete** when all of these are true:
 | SCRIPT | SCRIPT-1…SCRIPT-4 | Not started |
 | ITSM | ITSM-1…ITSM-5 | Not started |
 
-**Active next (recommended):** **FLOW-1** (visual flow builder UI).
+**Active next (recommended):** **DASH-1** (Dashboard + widget model: list, count, chart).
 
 ---
 

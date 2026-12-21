@@ -985,6 +985,157 @@ export function fetchJourneyRunOverlay(runId: string): Promise<JourneyRunOverlay
   return request(`/api/journeys/runs/${runId}`);
 }
 
+export type FlowAssignment = {
+  field: string;
+  value: string;
+};
+
+export type FlowStep = {
+  index: number;
+  action: string;
+  label: string;
+  detail: string;
+  approverField?: string;
+  taskTable?: string;
+  shortDescription?: string;
+  assignmentGroup?: string;
+  notification?: string;
+  recipientField?: string;
+  matchField?: string;
+  matchFrom?: string;
+  whenField?: string;
+  whenValue?: string;
+  createIfMissing?: boolean | null;
+  updateExisting?: boolean | null;
+  assignments?: FlowAssignment[];
+  subflow?: string;
+};
+
+export type FlowGraph = {
+  id: string;
+  name: string;
+  detail: string;
+  table: string;
+  when: string;
+  conditionField: string;
+  conditionValue: string;
+  applicationCode: string;
+  steps: FlowStep[];
+};
+
+export type FlowNotificationTemplate = {
+  name: string;
+  detail: string;
+  subject: string;
+  body: string;
+  applicationCode: string;
+};
+
+export type FlowTestStepResult = {
+  index: number;
+  action: string;
+  status: "PASSED" | "FAILED" | "SKIPPED" | string;
+  detail: string;
+  error: string;
+};
+
+export type FlowTestRunResult = {
+  flowId: string;
+  flowName: string;
+  table: string;
+  recordId: string;
+  status: "PASSED" | "FAILED" | "SKIPPED" | string;
+  message: string;
+  testedAt: string;
+  steps: FlowTestStepResult[];
+};
+
+export type FlowErrorLog = {
+  id: string;
+  tableId: string;
+  recordId: string;
+  stepIndex: number;
+  action: string;
+  message: string;
+  createdAt: string;
+};
+
+export type FlowStepWrite = {
+  action: string;
+  approverField?: string;
+  taskTable?: string;
+  shortDescription?: string;
+  assignmentGroup?: string;
+  notification?: string;
+  recipientField?: string;
+  matchField?: string;
+  matchFrom?: string;
+  whenField?: string;
+  whenValue?: string;
+  createIfMissing?: boolean | null;
+  updateExisting?: boolean | null;
+  assignments?: FlowAssignment[];
+  subflow?: string;
+};
+
+export function fetchFlows(): Promise<FlowGraph[]> {
+  return request("/api/flows");
+}
+
+export function fetchFlow(flowId: string): Promise<FlowGraph> {
+  return request(`/api/flows/${flowId}`);
+}
+
+export type FlowSlaTemplate = {
+  name: string;
+  detail: string;
+  table: string;
+  startField: string;
+  startValue: string;
+  pauseField: string;
+  pauseValue: string;
+  durationMinutes: number;
+  schedule: string;
+  applicationCode: string;
+};
+
+export function fetchFlowNotifications(): Promise<FlowNotificationTemplate[]> {
+  return request("/api/flows/notifications");
+}
+
+export function fetchFlowSlas(): Promise<FlowSlaTemplate[]> {
+  return request("/api/flows/slas");
+}
+
+export function fetchFlowErrors(flowId: string): Promise<FlowErrorLog[]> {
+  return request(`/api/flows/${flowId}/errors`);
+}
+
+export function testFlow(flowId: string, recordId: string): Promise<FlowTestRunResult> {
+  return request(`/api/flows/${flowId}/test-run`, {
+    method: "POST",
+    body: JSON.stringify({ recordId }),
+  });
+}
+
+export function saveFlow(body: {
+  id?: string;
+  name: string;
+  detail?: string;
+  table: string;
+  when: string;
+  conditionField?: string;
+  conditionValue?: string;
+  steps: FlowStepWrite[];
+  notifications?: Array<{ name: string; detail?: string; subject: string; body?: string }>;
+  slas?: Array<{ name: string; detail?: string; table: string; startField: string; startValue?: string; pauseField?: string; pauseValue?: string; durationMinutes?: number; schedule?: string }>;
+}): Promise<FlowGraph> {
+  return request("/api/flows", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
 export type KnowledgeCategory = {
   id: string;
   name: string;
