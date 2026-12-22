@@ -1391,4 +1391,53 @@ public final class HrServiceDelivery {
 		return new PublishPackageRequest.RuleSpec(operation, AccessDecision.DENY, AccessSubject.ROLE, role, null, field, null);
 	}
 
+	static PublishPackageRequest fourteenth() {
+		return new PublishPackageRequest(
+				"HRSD",
+				"HR Service Delivery",
+				"Add Salary Slip, Personal Information Update, and Resignation & Offboarding catalog services",
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(new PublishPackageRequest.CatalogSpec(
+						"HR Services",
+						List.of(
+								new PublishPackageRequest.CatalogItemSpec(
+										"Salary Slip",
+										"Request your monthly salary slip or payroll statement",
+										List.of(
+												new PublishPackageRequest.QuestionSpec("Pay period (Month / Year)", FieldType.TEXT, true, List.of(), null)
+										),
+										List.of(),
+										null
+								),
+								new PublishPackageRequest.CatalogItemSpec(
+										"Personal Information Update",
+										"Request an update to your address, phone number, or personal details",
+										List.of(
+												new PublishPackageRequest.QuestionSpec("Field to update", FieldType.CHOICE, true, List.of("Address", "Phone Number", "Emergency Contact"), null),
+												new PublishPackageRequest.QuestionSpec("New value", FieldType.TEXT, true, List.of(), null)
+										),
+										List.of(),
+										null
+								),
+								new PublishPackageRequest.CatalogItemSpec(
+										"Resignation & Offboarding",
+										"Initiate resignation, manager/HR approvals, and IT/Finance/Admin exit tasks",
+										List.of(
+												new PublishPackageRequest.QuestionSpec("Last working day", FieldType.TEXT, true, List.of(), null),
+												new PublishPackageRequest.QuestionSpec("Reason for leaving", FieldType.TEXT, false, List.of(), null)
+										),
+										List.of(),
+										null
+								)
+						)
+				)),
+				List.of()
+		);
+	}
+
 }

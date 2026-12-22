@@ -513,6 +513,7 @@ export function PortalPage() {
             </button>
           ))}
           <Link to="/inbox">Approvals{pending.length > 0 ? <span className="portal-badge">{pending.length}</span> : null}</Link>
+          <Link to="/attendance">Attendance &amp; Leave</Link>
           <Link to="/catalog">Service catalog</Link>
         </nav>
         <div className="sn-user portal-user">

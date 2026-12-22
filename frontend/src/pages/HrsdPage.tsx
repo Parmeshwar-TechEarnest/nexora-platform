@@ -88,6 +88,21 @@ function serviceCard(item: CatalogItemSummary): ServiceCard {
   };
 }
 
+const HRSD_USE_CASES = [
+  { name: "Onboarding", summary: "Completes joining formalities and submits documents." },
+  { name: "Personal information", summary: "Requests changes to address, phone number or personal details." },
+  { name: "Salary & Payroll", summary: "Raises salary, payslip, tax or deduction queries." },
+  { name: "Leave & Benefits", summary: "Asks questions about leave policies, insurance and benefits." },
+  { name: "HR Documents", summary: "Requests experience letters, salary certificates and employment letters." },
+  { name: "Attendance", summary: "Raises attendance correction requests." },
+  { name: "Employee Relations", summary: "Reports workplace concerns or conflicts." },
+  { name: "Resignation", summary: "Initiates resignation and tracks exit formalities." },
+  { name: "Offboarding", summary: "Completes exit checklist and returns company assets." },
+  { name: "Policy Queries", summary: "Searches company policies and asks HR questions." },
+  { name: "Transfers", summary: "Requests department, location or reporting-manager changes." },
+  { name: "Learning & Development", summary: "Requests training or certification support." },
+];
+
 export function HrsdPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -486,6 +501,27 @@ export function HrsdPage() {
 
   return (
     <AppShell>
+      <section className="panel mb-3" data-hrsd-use-cases="true">
+        <h2 className="h5 mb-2">HR Service Catalog &amp; Employee Use Cases</h2>
+        <div className="row g-2">
+          {HRSD_USE_CASES.map((uc) => (
+            <div className="col-md-4 col-lg-3" key={uc.name}>
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm w-100 text-start h-100 p-2"
+                onClick={() => {
+                  setSubject(`${uc.name}: `);
+                  const match = services?.find((s) => s.name.toLowerCase().includes(uc.name.toLowerCase()));
+                  if (match) setSelected(match);
+                }}
+              >
+                <div className="fw-semibold text-dark">{uc.name}</div>
+                <div className="small text-secondary">{uc.summary}</div>
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
       {missing ? (
         <section className="empty-panel">
           <h1 className="h5">HR Service Delivery is not installed</h1>

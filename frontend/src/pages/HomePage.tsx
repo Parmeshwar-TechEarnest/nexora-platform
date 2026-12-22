@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchApplications, fetchWorkspaceHome } from "../api";
-import type { InstallableApp, WorkspaceHome, WorkspaceHomeItem } from "../api";
+import { fetchApplications, fetchDashboards, fetchDashboardWidgetData, fetchWorkspaceHome } from "../api";
+import type { DashboardSummary, DashboardWidgetData, InstallableApp, WorkspaceHome, WorkspaceHomeItem } from "../api";
 import { useAuth } from "../auth";
 import { AppShell } from "../components/AppShell";
 
@@ -57,19 +57,50 @@ export function HomePage() {
   const { user } = useAuth();
   const [apps, setApps] = useState<InstallableApp[] | null>(null);
   const [home, setHome] = useState<WorkspaceHome | null>(null);
+  const [dashboards, setDashboards] = useState<DashboardSummary[]>([]);
+  const [selectedDashId, setSelectedDashId] = useState("");
+  const [widgetData, setWidgetData] = useState<Record<string, DashboardWidgetData>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) {
       return;
     }
-    Promise.all([fetchApplications(), fetchWorkspaceHome()])
-      .then(([listed, workspace]) => {
+    Promise.all([fetchApplications(), fetchWorkspaceHome(), fetchDashboards()])
+      .then(([listed, workspace, loadedDashboards]) => {
         setApps(listed);
         setHome(workspace);
+        setDashboards(loadedDashboards);
+        if (loadedDashboards.length > 0) {
+          setSelectedDashId(loadedDashboards[0].id);
+        }
       })
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Unable to load workspace home"));
   }, [user]);
+
+  useEffect(() => {
+    const dash = dashboards.find((entry) => entry.id === selectedDashId);
+    if (!dash) {
+      return;
+    }
+    let cancelled = false;
+    Promise.all(
+      dash.widgets.map((widget) =>
+        fetchDashboardWidgetData(dash.id, widget.id).then((data) => [widget.id, data] as const),
+      ),
+    )
+      .then((entries) => {
+        if (!cancelled) {
+          setWidgetData(Object.fromEntries(entries));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [dashboards, selectedDashId]);
+
+  const activeDashboard = dashboards.find((entry) => entry.id === selectedDashId) ?? null;
 
   const admin = user?.role === "ADMIN";
   const agent = home?.persona === "agent";
@@ -278,6 +309,58 @@ export function HomePage() {
           </>
         ) : null}
       </div>
+      {activeDashboard ? (
+        <section className="panel mt-3" data-home-dashboard="true">
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <h2 className="h5 mb-0">{activeDashboard.name}</h2>
+            <div className="d-flex align-items-center gap-2">
+              {dashboards.length > 1 ? (
+                <select
+                  className="form-select form-select-sm"
+                  value={selectedDashId}
+                  onChange={(e) => setSelectedDashId(e.target.value)}
+                >
+                  {dashboards.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              ) : null}
+              <Link className="btn btn-outline-secondary btn-sm" to="/dashboards">Open Dashboards</Link>
+            </div>
+          </div>
+          <div className="row g-3">
+            {activeDashboard.widgets.map((widget) => {
+              const data = widgetData[widget.id];
+              return (
+                <div className="col-md-4" key={widget.id}>
+                  <div className="border rounded p-3 h-100">
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <strong>{widget.title}</strong>
+                      <span className="badge text-bg-light">{widget.widgetType}</span>
+                    </div>
+                    {!data ? (
+                      <p className="text-secondary small mb-0">Loading...</p>
+                    ) : widget.widgetType === "COUNT" ? (
+                      <div className="display-6 fw-semibold">{data.count}</div>
+                    ) : widget.widgetType === "CHART" ? (
+                      <div className="d-flex flex-column gap-1">
+                        {data.buckets.map((bucket) => (
+                          <div key={bucket.label} className="d-flex justify-content-between small">
+                            <span>{bucket.label}</span>
+                            <span className="fw-semibold">{bucket.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="small text-secondary">{data.count} records</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
     </AppShell>
   );
 }

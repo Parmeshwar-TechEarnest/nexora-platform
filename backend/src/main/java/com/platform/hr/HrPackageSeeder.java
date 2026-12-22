@@ -70,6 +70,10 @@ public class HrPackageSeeder implements ApplicationRunner {
 		}
 		if (highest < 13) {
 			publisher.publish(HrServiceDelivery.thirteenth());
+			highest = 13;
+		}
+		if (highest < 14) {
+			publisher.publish(HrServiceDelivery.fourteenth());
 		}
 	}
 

@@ -22,6 +22,16 @@ import { PasswordPage } from "./pages/PasswordPage";
 import { MfaPage } from "./pages/MfaPage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { PropertiesPage } from "./pages/PropertiesPage";
+import { AttendancePage } from "./pages/AttendancePage";
+import { CalendarsPage } from "./pages/CalendarsPage";
+import { CmdbPage } from "./pages/CmdbPage";
+import { DashboardsPage } from "./pages/DashboardsPage";
+import { SchemaPage } from "./pages/SchemaPage";
+import { ScriptsPage } from "./pages/ScriptsPage";
+import { SecurityPage } from "./pages/SecurityPage";
+import { TransformMapPage } from "./pages/TransformMapPage";
+import { VirtualAgentPage } from "./pages/VirtualAgentPage";
+import { VtbPage } from "./pages/VtbPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { SignOnPage } from "./pages/SignOnPage";
 import { JobsPage } from "./pages/JobsPage";
@@ -111,6 +121,16 @@ export default function App() {
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/integration" element={<IntegrationPage />} />
           <Route path="/api-keys" element={<ApiKeysPage />} />
+          <Route path="/attendance" element={<AttendancePage />} />
+          <Route path="/calendars" element={<CalendarsPage />} />
+          <Route path="/cmdb" element={<CmdbPage />} />
+          <Route path="/dashboards" element={<DashboardsPage />} />
+          <Route path="/schema" element={<SchemaPage />} />
+          <Route path="/scripts" element={<ScriptsPage />} />
+          <Route path="/security" element={<SecurityPage />} />
+          <Route path="/transform-maps" element={<TransformMapPage />} />
+          <Route path="/va" element={<VirtualAgentPage />} />
+          <Route path="/vtb" element={<VtbPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/tables" element={<TablesPage />} />

@@ -2251,3 +2251,500 @@ export async function revokeApiKey(keyId: string): Promise<void> {
     throw new Error(await readError(response, "Unable to revoke the API key"));
   }
 }
+
+export type DashboardWidget = {
+  id: string;
+  title: string;
+  widgetType: "LIST" | "COUNT" | "CHART" | string;
+  tableId: string;
+  groupByField: string;
+  filterJson: string;
+  savedFilterId?: string | null;
+  reportId?: string | null;
+  position: number;
+};
+
+export type DashboardSummary = {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  widgets: DashboardWidget[];
+};
+
+export type DashboardWidgetData = {
+  widgetId: string;
+  widgetType: string;
+  count: number;
+  buckets: Array<{ label: string; count: number }>;
+  rows: Array<Record<string, unknown>>;
+};
+
+export function fetchDashboards(): Promise<DashboardSummary[]> {
+  return request("/api/dashboards");
+}
+
+export function createDashboard(body: { name: string; description?: string }): Promise<DashboardSummary> {
+  return request("/api/dashboards", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function addDashboardWidget(
+  dashboardId: string,
+  body: { title: string; widgetType: string; tableId: string; groupByField?: string; filterJson?: string; savedFilterId?: string; reportId?: string },
+): Promise<DashboardSummary> {
+  return request(`/api/dashboards/${dashboardId}/widgets`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteDashboardWidget(dashboardId: string, widgetId: string): Promise<DashboardSummary> {
+  return request(`/api/dashboards/${dashboardId}/widgets/${widgetId}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchDashboardWidgetData(dashboardId: string, widgetId: string): Promise<DashboardWidgetData> {
+  return request(`/api/dashboards/${dashboardId}/widgets/${widgetId}/data`);
+}
+export type VtbBoard = {
+  id: string;
+  name: string;
+  tableId: string;
+  laneField: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type VtbCard = {
+  id: string;
+  number: string;
+  summary: string;
+  values: Record<string, string>;
+};
+
+export type VtbBoardCards = {
+  board: VtbBoard;
+  lanes: Array<{ value: string; cards: VtbCard[] }>;
+};
+
+export function fetchVtbBoards(): Promise<VtbBoard[]> {
+  return request("/api/vtb");
+}
+
+export function createVtbBoard(body: { name: string; tableId: string; laneField?: string }): Promise<VtbBoard> {
+  return request("/api/vtb", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchVtbCards(boardId: string): Promise<VtbBoardCards> {
+  return request(`/api/vtb/${boardId}/cards`);
+}
+
+export function moveVtbCard(boardId: string, recordId: string, laneValue: string): Promise<VtbBoardCards> {
+  return request(`/api/vtb/${boardId}/cards/${recordId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ laneValue }),
+  });
+}
+export type RunScriptResult = {
+  success: boolean;
+  result: string;
+  error: string;
+  output: string[];
+};
+
+export type ScriptIncludeRecord = {
+  id: string;
+  name: string;
+  apiName: string;
+  description: string;
+  script: string;
+  clientCallable: boolean;
+  active: boolean;
+  updatedAt: string;
+};
+
+export type ScriptLogRecord = {
+  id: string;
+  sourceType: string;
+  sourceName: string;
+  level: string;
+  message: string;
+  createdAt: string;
+};
+
+export function runBackgroundScript(script: string, sourceName?: string): Promise<RunScriptResult> {
+  return request("/api/scripts/run", {
+    method: "POST",
+    body: JSON.stringify({ script, sourceName }),
+  });
+}
+
+export function fetchScriptIncludes(): Promise<ScriptIncludeRecord[]> {
+  return request("/api/scripts/includes");
+}
+
+export function saveScriptInclude(body: {
+  name: string;
+  apiName: string;
+  description?: string;
+  script: string;
+  clientCallable: boolean;
+}): Promise<ScriptIncludeRecord> {
+  return request("/api/scripts/includes", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchScriptLogs(): Promise<ScriptLogRecord[]> {
+  return request("/api/scripts/logs");
+}
+export type SchemaMapData = {
+  nodes: Array<{ id: string; label: string; extendsTask: boolean; fieldCount: number }>;
+  edges: Array<{ fromTableId: string; fromLabel: string; fieldName: string; kind: string; targetLabel: string }>;
+};
+
+export type DictionaryOverrideRecord = {
+  id: string;
+  tableId: string;
+  fieldName: string;
+  overrideLabel: string;
+  defaultValue: string;
+  mandatory: boolean;
+  readOnly: boolean;
+  updatedAt: string;
+};
+
+export type FieldDependencyRecord = {
+  id: string;
+  tableId: string;
+  controllerField: string;
+  controllerValue: string;
+  dependentField: string;
+  allowedValues: string;
+  createdAt: string;
+};
+
+export function fetchSchemaMap(): Promise<SchemaMapData> {
+  return request("/api/schema/map");
+}
+
+export function fetchDictionaryOverrides(tableId: string): Promise<DictionaryOverrideRecord[]> {
+  return request(`/api/schema/overrides?tableId=${tableId}`);
+}
+
+export function saveDictionaryOverride(body: {
+  tableId: string;
+  fieldName: string;
+  overrideLabel?: string;
+  defaultValue?: string;
+  mandatory: boolean;
+  readOnly: boolean;
+}): Promise<DictionaryOverrideRecord> {
+  return request("/api/schema/overrides", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchFieldDependencies(tableId: string): Promise<FieldDependencyRecord[]> {
+  return request(`/api/schema/dependencies?tableId=${tableId}`);
+}
+
+export function saveFieldDependency(body: {
+  tableId: string;
+  controllerField: string;
+  controllerValue: string;
+  dependentField: string;
+  allowedValues?: string;
+}): Promise<FieldDependencyRecord> {
+  return request("/api/schema/dependencies", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+export type CmdbRelationshipRecord = {
+  id: string;
+  fromTableId: string;
+  fromRecordId: string;
+  fromLabel: string;
+  relationshipType: string;
+  toTableId: string;
+  toRecordId: string;
+  toLabel: string;
+  createdAt: string;
+};
+
+export function fetchCmdbRelationships(): Promise<CmdbRelationshipRecord[]> {
+  return request("/api/cmdb/relationships");
+}
+
+export function createCmdbRelationship(body: {
+  fromTableId: string;
+  fromRecordId: string;
+  fromLabel?: string;
+  relationshipType: string;
+  toTableId: string;
+  toRecordId: string;
+  toLabel?: string;
+}): Promise<CmdbRelationshipRecord> {
+  return request("/api/cmdb/relationships", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+export type RoleInheritanceRecord = {
+  id: string;
+  parentRole: string;
+  childRole: string;
+  createdAt: string;
+};
+
+export type ImpersonationAuditRecord = {
+  id: string;
+  adminUsername: string;
+  targetUsername: string;
+  startedAt: string;
+  endedAt: string | null;
+};
+
+export type TempPermissionRecord = {
+  id: string;
+  userId: string;
+  roleName: string;
+  tableId: string | null;
+  expiresAt: string;
+};
+
+export type AccessDebugResult = {
+  username: string;
+  allowed: boolean;
+  effectiveRoles: string[];
+  reasons: string[];
+};
+
+export function fetchRoleInheritances(): Promise<RoleInheritanceRecord[]> {
+  return request("/api/security/depth/roles");
+}
+
+export function createRoleInheritance(parentRole: string, childRole: string): Promise<RoleInheritanceRecord> {
+  return request("/api/security/depth/roles", {
+    method: "POST",
+    body: JSON.stringify({ parentRole, childRole }),
+  });
+}
+
+export function fetchImpersonations(): Promise<ImpersonationAuditRecord[]> {
+  return request("/api/security/depth/impersonations");
+}
+
+export function recordImpersonation(targetUserId: string): Promise<ImpersonationAuditRecord> {
+  return request("/api/security/depth/impersonate", {
+    method: "POST",
+    body: JSON.stringify({ targetUserId }),
+  });
+}
+
+export function fetchTempPermissions(): Promise<TempPermissionRecord[]> {
+  return request("/api/security/depth/temp-permissions");
+}
+
+export function grantTempPermission(body: {
+  userId: string;
+  roleName: string;
+  tableId?: string;
+  durationMinutes: number;
+}): Promise<TempPermissionRecord> {
+  return request("/api/security/depth/temp-permissions", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function debugAccess(body: { userId: string; tableName: string; operation: string }): Promise<AccessDebugResult> {
+  return request("/api/security/depth/debug", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+export type BusinessCalendarRecord = {
+  id: string;
+  name: string;
+  timezone: string;
+  workDays: string;
+  startHour: number;
+  endHour: number;
+  holidaysCsv: string;
+  createdAt: string;
+};
+
+export function fetchBusinessCalendars(): Promise<BusinessCalendarRecord[]> {
+  return request("/api/calendars");
+}
+
+export function createBusinessCalendar(body: {
+  name: string;
+  timezone?: string;
+  workDays?: string;
+  startHour: number;
+  endHour: number;
+  holidaysCsv?: string;
+}): Promise<BusinessCalendarRecord> {
+  return request("/api/calendars", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function calculateBusinessBreach(body: {
+  calendarId: string;
+  startIso: string;
+  durationMinutes: number;
+}): Promise<{ calendarName: string; breachAtIso: string }> {
+  return request("/api/calendars/calculate", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+export type VaConversationRecord = {
+  id: string;
+  topic: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type VaMessageRecord = {
+  id: string;
+  conversationId: string;
+  sender: "USER" | "AGENT" | string;
+  message: string;
+  createdAt: string;
+};
+
+export function fetchVaConversations(): Promise<VaConversationRecord[]> {
+  return request("/api/va/conversations");
+}
+
+export function fetchVaMessages(conversationId: string): Promise<VaMessageRecord[]> {
+  return request(`/api/va/conversations/${conversationId}/messages`);
+}
+
+export function sendVaChat(message: string, conversationId?: string): Promise<{ conversationId: string; topic: string; reply: string }> {
+  return request("/api/va/chat", {
+    method: "POST",
+    body: JSON.stringify({ message, conversationId }),
+  });
+}
+export type TransformMapRecord = {
+  id: string;
+  name: string;
+  targetTableId: string;
+  coalesceField: string;
+  fieldMappingsJson: string;
+  onBeforeScript: string;
+  scheduleCron: string;
+  active: boolean;
+  createdAt: string;
+};
+
+export function fetchTransformMaps(): Promise<TransformMapRecord[]> {
+  return request("/api/import/maps");
+}
+
+export function createTransformMap(body: {
+  name: string;
+  targetTableId: string;
+  coalesceField?: string;
+  fieldMappingsJson?: string;
+  onBeforeScript?: string;
+  scheduleCron?: string;
+}): Promise<TransformMapRecord> {
+  return request("/api/import/maps", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+export type AttendanceLogRecord = {
+  id: string;
+  username: string;
+  workDate: string;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  status: string;
+};
+
+export type LeaveRequestRecord = {
+  id: string;
+  username: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: string;
+  reviewedBy: string;
+};
+
+export type RegularizationRecord = {
+  id: string;
+  username: string;
+  workDate: string;
+  requestedCheckIn: string;
+  requestedCheckOut: string;
+  reason: string;
+  status: string;
+};
+
+export function fetchAttendanceHistory(): Promise<AttendanceLogRecord[]> {
+  return request("/api/hr/attendance/history");
+}
+
+export function checkInAttendance(): Promise<AttendanceLogRecord> {
+  return request("/api/hr/attendance/check-in", { method: "POST" });
+}
+
+export function checkOutAttendance(): Promise<AttendanceLogRecord> {
+  return request("/api/hr/attendance/check-out", { method: "POST" });
+}
+
+export function fetchLeaveRequests(): Promise<LeaveRequestRecord[]> {
+  return request("/api/hr/leave");
+}
+
+export function applyLeaveRequest(body: {
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+}): Promise<LeaveRequestRecord> {
+  return request("/api/hr/leave", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function reviewLeaveRequest(id: string, status: string): Promise<LeaveRequestRecord> {
+  return request(`/api/hr/leave/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+}
+
+export function fetchRegularizations(): Promise<RegularizationRecord[]> {
+  return request("/api/hr/regularization");
+}
+
+export function requestRegularization(body: {
+  workDate: string;
+  requestedCheckIn: string;
+  requestedCheckOut: string;
+  reason: string;
+}): Promise<RegularizationRecord> {
+  return request("/api/hr/regularization", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function reviewRegularization(id: string, status: string): Promise<RegularizationRecord> {
+  return request(`/api/hr/regularization/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+}

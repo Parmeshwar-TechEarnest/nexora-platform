@@ -1,0 +1,19 @@
+CREATE TABLE platform_role (
+    id UUID PRIMARY KEY,
+    name VARCHAR(80) NOT NULL UNIQUE,
+    description VARCHAR(255) NOT NULL DEFAULT '',
+    scope VARCHAR(32) NOT NULL DEFAULT 'APPLICATION',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO platform_role (id, name, description, scope) VALUES
+    ('10000000-0000-0000-0000-000000000001', 'ADMIN', 'Full instance administrator', 'KERNEL'),
+    ('10000000-0000-0000-0000-000000000002', 'AGENT', 'Fulfillment and support agent', 'KERNEL'),
+    ('10000000-0000-0000-0000-000000000003', 'USER', 'Standard employee / end user', 'KERNEL'),
+    ('10000000-0000-0000-0000-000000000004', 'HR_ADMIN', 'HRSD administrator', 'APPLICATION'),
+    ('10000000-0000-0000-0000-000000000005', 'HR_AGENT', 'HR executive / case agent', 'APPLICATION'),
+    ('10000000-0000-0000-0000-000000000006', 'IT_AGENT', 'IT fulfillment agent', 'APPLICATION'),
+    ('10000000-0000-0000-0000-000000000007', 'FINANCE_AGENT', 'Finance & payroll agent', 'APPLICATION'),
+    ('10000000-0000-0000-0000-000000000008', 'KNOWLEDGE_ADMIN', 'Knowledge base administrator', 'APPLICATION'),
+    ('10000000-0000-0000-0000-000000000009', 'KNOWLEDGE_CONTRIBUTOR', 'Knowledge article author', 'APPLICATION')
+ON CONFLICT (name) DO NOTHING;

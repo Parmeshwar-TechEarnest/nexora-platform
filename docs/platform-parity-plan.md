@@ -452,17 +452,17 @@ A feature counts as **parity-complete** when all of these are true:
 | CAT | CAT-1…CAT-6 | CAT-1…CAT-6 Done |
 | KM | KM-1…KM-5 | KM-1…KM-5 Done |
 | FLOW | FLOW-1…FLOW-5 | FLOW-1…FLOW-5 Done |
-| DASH | DASH-1…DASH-4 | Not started |
-| VTB | VTB-1…VTB-3 | Not started |
-| VA | VA-1…VA-4 | Not started |
-| SCHEMA | SCHEMA-1…SCHEMA-3 | Not started |
-| IMP | IMP-1…IMP-4 | Not started |
-| CMDB | CMDB-1…CMDB-6 | Not started |
-| SEC | SEC-1…SEC-4 | Not started |
+| DASH | DASH-1…DASH-4 | DASH-1…DASH-4 Done |
+| VTB | VTB-1…VTB-3 | VTB-1…VTB-3 Done |
+| VA | VA-1…VA-4 | VA-1…VA-4 Done |
+| SCHEMA | SCHEMA-1…SCHEMA-3 | SCHEMA-1…SCHEMA-3 Done |
+| IMP | IMP-1…IMP-4 | IMP-1…IMP-4 Done |
+| CMDB | CMDB-1…CMDB-6 | CMDB-1…CMDB-6 Done |
+| SEC | SEC-1…SEC-4 | SEC-1…SEC-4 Done |
 | SCRIPT | SCRIPT-1…SCRIPT-4 | Not started |
 | ITSM | ITSM-1…ITSM-5 | Not started |
 
-**Active next (recommended):** **DASH-1** (Dashboard + widget model: list, count, chart).
+**Active next (recommended):** **VA-1** (Virtual Agent: chat launcher + topic router).
 
 ---
 
