@@ -109,7 +109,7 @@ class HrDocumentTest {
 
 		mockMvc.perform(post("/api/applications/HRSD/upgrade").session(admin))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.version").value(12));
+				.andExpect(jsonPath("$.version").value(13));
 		mockMvc.perform(get("/api/tables/" + caseTable + "/records/" + caseId).session(admin))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.values.number").value("HRC0001001"))
@@ -194,7 +194,7 @@ class HrDocumentTest {
 		MockHttpSession fresh = login("/api/auth/login", "fresh_harbor", "fresh.admin", "harbor12345");
 		mockMvc.perform(post("/api/applications/HRSD/install").session(fresh))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.version").value(12));
+				.andExpect(jsonPath("$.version").value(13));
 		String freshTables = body(getJson(fresh, "/api/tables"));
 		String freshTemplates = body(getJson(fresh, "/api/tables/" + tableId(freshTables, "Document template") + "/records"));
 		List<String> freshNames = com.jayway.jsonpath.JsonPath.read(freshTemplates, "$[*].values.name");

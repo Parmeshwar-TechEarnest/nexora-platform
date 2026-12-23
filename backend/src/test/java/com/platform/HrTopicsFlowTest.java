@@ -54,7 +54,7 @@ class HrTopicsFlowTest {
 		MockHttpSession admin = login("/api/auth/login", "topic_harbor", "topic.admin", "harbor12345");
 		mockMvc.perform(post("/api/applications/HRSD/install").session(admin))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.version").value(12));
+				.andExpect(jsonPath("$.version").value(13));
 
 		mockMvc.perform(get("/api/catalogs").session(admin))
 				.andExpect(status().isOk())

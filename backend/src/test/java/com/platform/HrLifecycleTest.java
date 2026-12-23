@@ -57,7 +57,7 @@ class HrLifecycleTest {
 		MockHttpSession admin = login("/api/auth/login", "profile_harbor", "profile.admin", "harbor12345");
 		mockMvc.perform(post("/api/applications/HRSD/install").session(admin))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.version").value(12));
+				.andExpect(jsonPath("$.version").value(13));
 
 		String tables = body(getJson(admin, "/api/tables"));
 		String profileTable = tableId(tables, "Employee profile");

@@ -55,7 +55,7 @@ class HrCatalogDepthFlowTest {
 		MockHttpSession admin = login("/api/auth/login", "depth_harbor", "depth.admin", "harbor12345");
 		mockMvc.perform(post("/api/applications/HRSD/install").session(admin))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.version").value(12));
+				.andExpect(jsonPath("$.version").value(13));
 
 		MvcResult catalogs = mockMvc.perform(get("/api/catalogs").session(admin))
 				.andExpect(status().isOk())
