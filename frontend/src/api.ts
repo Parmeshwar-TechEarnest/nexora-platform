@@ -2680,6 +2680,11 @@ export type AttendanceLogRecord = {
   checkInAt: string | null;
   checkOutAt: string | null;
   status: string;
+  workMode: string;
+  checkInLocation: string;
+  checkOutLocation: string;
+  totalMinutes: number;
+  note: string;
 };
 
 export type LeaveRequestRecord = {
@@ -2707,12 +2712,23 @@ export function fetchAttendanceHistory(): Promise<AttendanceLogRecord[]> {
   return request("/api/hr/attendance/history");
 }
 
-export function checkInAttendance(): Promise<AttendanceLogRecord> {
-  return request("/api/hr/attendance/check-in", { method: "POST" });
+export function checkInAttendance(body: {
+  workMode?: string;
+  location: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  note?: string;
+}): Promise<AttendanceLogRecord> {
+  return request("/api/hr/attendance/check-in", { method: "POST", body: JSON.stringify(body) });
 }
 
-export function checkOutAttendance(): Promise<AttendanceLogRecord> {
-  return request("/api/hr/attendance/check-out", { method: "POST" });
+export function checkOutAttendance(body: {
+  location: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  note?: string;
+}): Promise<AttendanceLogRecord> {
+  return request("/api/hr/attendance/check-out", { method: "POST", body: JSON.stringify(body) });
 }
 
 export function fetchLeaveRequests(): Promise<LeaveRequestRecord[]> {
@@ -2812,4 +2828,129 @@ export function callGlideAjax(body: {
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+export type EventRegistryRecord = {
+  id: string;
+  eventName: string;
+  tableName: string;
+  description: string;
+  createdAt: string;
+};
+
+export type ScriptActionRecord = {
+  id: string;
+  name: string;
+  eventName: string;
+  script: string;
+  active: boolean;
+  createdAt: string;
+};
+
+export type EventQueueRecord = {
+  id: string;
+  eventName: string;
+  tableName: string;
+  parm1: string;
+  parm2: string;
+  state: string;
+  errorMessage: string;
+  createdAt: string;
+  processedAt: string | null;
+};
+
+export function fetchEventRegistry(): Promise<EventRegistryRecord[]> {
+  return request("/api/events/registry");
+}
+
+export function registerPlatformEvent(body: { eventName: string; tableName?: string; description?: string }): Promise<EventRegistryRecord> {
+  return request("/api/events/registry", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function fetchScriptActions(): Promise<ScriptActionRecord[]> {
+  return request("/api/events/script-actions");
+}
+
+export function createScriptAction(body: { name: string; eventName: string; script: string }): Promise<ScriptActionRecord> {
+  return request("/api/events/script-actions", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function fetchEventQueue(): Promise<EventQueueRecord[]> {
+  return request("/api/events/queue");
+}
+
+export function enqueuePlatformEvent(body: { eventName: string; tableName?: string; parm1?: string; parm2?: string }): Promise<EventQueueRecord> {
+  return request("/api/events/queue", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function processEventQueue(): Promise<{ processed: number; failed: number }> {
+  return request("/api/events/queue/process", { method: "POST" });
+}
+export type AssignmentRuleRecord = {
+  id: string;
+  name: string;
+  tableId: string;
+  conditionField: string;
+  conditionValue: string;
+  strategy: string;
+  targetGroup: string;
+  requiredSkill: string;
+  priorityOrder: number;
+  lastAssignedUser: string;
+  active: boolean;
+};
+
+export function fetchAssignmentRules(): Promise<AssignmentRuleRecord[]> {
+  return request("/api/assignment-rules");
+}
+
+export function createAssignmentRule(body: {
+  name: string;
+  tableId: string;
+  conditionField?: string;
+  conditionValue?: string;
+  strategy: string;
+  targetGroup?: string;
+  requiredSkill?: string;
+  priorityOrder: number;
+}): Promise<AssignmentRuleRecord> {
+  return request("/api/assignment-rules", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function testAssignmentRouting(body: {
+  tableId: string;
+  fieldValue?: string;
+}): Promise<{ matched: boolean; ruleName: string; strategy: string; targetGroup: string; assignedUser: string }> {
+  return request("/api/assignment-rules/test", { method: "POST", body: JSON.stringify(body) });
+}
+export type AtfSuiteRecord = {
+  id: string;
+  name: string;
+  tableId: string;
+  assertMinRecords: number;
+  lastStatus: string;
+  lastMessage: string;
+  lastRunAt: string | null;
+};
+
+export function fetchAtfSuites(): Promise<AtfSuiteRecord[]> {
+  return request("/api/atf/suites");
+}
+
+export function createAtfSuite(body: { name: string; tableId: string; assertMinRecords: number }): Promise<AtfSuiteRecord> {
+  return request("/api/atf/suites", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function runAtfSuite(id: string): Promise<AtfSuiteRecord> {
+  return request(`/api/atf/suites/${id}/run`, { method: "POST" });
+}
+
+export type GlobalSearchResult = {
+  source: string;
+  title: string;
+  subtitle: string;
+  path: string;
+};
+
+export function globalSearch(q: string): Promise<GlobalSearchResult[]> {
+  return request(`/api/global-search?q=${encodeURIComponent(q)}`);
 }

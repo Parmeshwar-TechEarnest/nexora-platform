@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -51,7 +52,10 @@ public class AttendanceLeaveController {
 	}
 
 	@PostMapping("/attendance/check-in")
-	public AttendanceLog checkIn(Authentication authentication) {
+	public AttendanceLog checkIn(
+			Authentication authentication,
+			@RequestBody(required = false) CheckInOutRequest request
+	) {
 		PlatformPrincipal principal = principal(authentication);
 		LocalDate today = LocalDate.now();
 		AttendanceLog log = attendanceLogs.findByInstanceIdAndUserIdAndWorkDate(principal.getInstanceId(), principal.getUserId(), today)
@@ -67,18 +71,49 @@ public class AttendanceLeaveController {
 		if (log.getCheckInAt() == null) {
 			log.setCheckInAt(Instant.now());
 			log.setStatus("CHECKED_IN");
+			if (request != null) {
+				if (request.workMode() != null && !request.workMode().isBlank()) {
+					log.setWorkMode(request.workMode().trim().toUpperCase());
+				}
+				if (request.location() != null) {
+					log.setCheckInLocation(request.location().trim());
+				}
+				log.setCheckInLat(request.latitude());
+				log.setCheckInLng(request.longitude());
+				if (request.note() != null && !request.note().isBlank()) {
+					log.setNote(request.note().trim());
+				}
+			}
 		}
 		return attendanceLogs.save(log);
 	}
 
 	@PostMapping("/attendance/check-out")
-	public AttendanceLog checkOut(Authentication authentication) {
+	public AttendanceLog checkOut(
+			Authentication authentication,
+			@RequestBody(required = false) CheckInOutRequest request
+	) {
 		PlatformPrincipal principal = principal(authentication);
 		LocalDate today = LocalDate.now();
 		AttendanceLog log = attendanceLogs.findByInstanceIdAndUserIdAndWorkDate(principal.getInstanceId(), principal.getUserId(), today)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Check in first before checking out"));
-		log.setCheckOutAt(Instant.now());
+		Instant now = Instant.now();
+		log.setCheckOutAt(now);
 		log.setStatus("CHECKED_OUT");
+		if (request != null) {
+			if (request.location() != null) {
+				log.setCheckOutLocation(request.location().trim());
+			}
+			log.setCheckOutLat(request.latitude());
+			log.setCheckOutLng(request.longitude());
+			if (request.note() != null && !request.note().isBlank()) {
+				String existing = log.getNote();
+				log.setNote(existing.isBlank() ? request.note().trim() : existing + " | Out: " + request.note().trim());
+			}
+		}
+		if (log.getCheckInAt() != null) {
+			log.setTotalMinutes((int) Math.max(0, Duration.between(log.getCheckInAt(), now).toMinutes()));
+		}
 		return attendanceLogs.save(log);
 	}
 
@@ -165,6 +200,7 @@ public class AttendanceLeaveController {
 		throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
 	}
 
+	public record CheckInOutRequest(String workMode, String location, Double latitude, Double longitude, String note) {}
 	public record ApplyLeaveRequest(@NotBlank String leaveType, @NotNull LocalDate startDate, @NotNull LocalDate endDate, String reason) {}
 	public record RegularizationRequest(@NotNull LocalDate workDate, @NotBlank String requestedCheckIn, @NotBlank String requestedCheckOut, String reason) {}
 	public record ReviewRequest(@NotBlank String status) {}

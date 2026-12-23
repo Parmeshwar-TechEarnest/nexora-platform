@@ -26,12 +26,15 @@ export function OperatorLoginPage() {
 
   return (
     <main className="sign-in-shell">
-      <form className="sign-in-card" onSubmit={onSubmit}>
-        <div className="brand-mark" aria-hidden="true">
-          P
+      <form className="sign-in-card shadow-sm border" onSubmit={onSubmit}>
+        <div className="d-flex justify-content-between align-items-center mb-3">
+          <div className="brand-mark" aria-hidden="true">
+            N
+          </div>
+          <span className="badge text-bg-dark">Operator Control Plane</span>
         </div>
-        <h1 className="h3 mt-3 mb-1">Instance Manager</h1>
-        <p className="text-secondary mb-4">Sign in as our operator to create a client and their instance.</p>
+        <h1 className="h4 mb-1">Instance Manager</h1>
+        <p className="text-secondary small mb-4">Sign in as a platform operator to provision organizations, environments, and subscriptions.</p>
         {error ? (
           <div className="alert alert-danger" role="alert">
             {error}
@@ -39,7 +42,7 @@ export function OperatorLoginPage() {
         ) : null}
         <div className="mb-3">
           <label className="form-label" htmlFor="operator-username">
-            Username
+            Operator username
           </label>
           <input
             id="operator-username"
@@ -65,11 +68,12 @@ export function OperatorLoginPage() {
           />
         </div>
         <button className="btn btn-accent w-100" type="submit" disabled={submitting}>
-          {submitting ? "Signing in…" : "Sign in"}
+          {submitting ? "Signing in…" : "Sign in to Control Plane"}
         </button>
-        <p className="text-secondary mt-3 mb-0">
-          <Link to="/login">Client sign in</Link>
-        </p>
+        <div className="border-top mt-4 pt-3 d-flex justify-content-between align-items-center small">
+          <span className="text-secondary">Looking for your workspace?</span>
+          <Link className="btn btn-outline-secondary btn-sm" to="/login">Client sign in</Link>
+        </div>
       </form>
     </main>
   );

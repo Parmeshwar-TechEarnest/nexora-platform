@@ -22,7 +22,10 @@ import { PasswordPage } from "./pages/PasswordPage";
 import { MfaPage } from "./pages/MfaPage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { PropertiesPage } from "./pages/PropertiesPage";
+import { AssignmentRulesPage } from "./pages/AssignmentRulesPage";
+import { AtfPage } from "./pages/AtfPage";
 import { AttendancePage } from "./pages/AttendancePage";
+import { GlobalSearchPage } from "./pages/GlobalSearchPage";
 import { GrcPage } from "./pages/GrcPage";
 import { ItamPage } from "./pages/ItamPage";
 import { ItomPage } from "./pages/ItomPage";
@@ -30,6 +33,7 @@ import { ItsmPage } from "./pages/ItsmPage";
 import { CalendarsPage } from "./pages/CalendarsPage";
 import { CmdbPage } from "./pages/CmdbPage";
 import { DashboardsPage } from "./pages/DashboardsPage";
+import { EventsPage } from "./pages/EventsPage";
 import { SchemaPage } from "./pages/SchemaPage";
 import { ScriptsPage } from "./pages/ScriptsPage";
 import { SecurityPage } from "./pages/SecurityPage";
@@ -125,7 +129,10 @@ export default function App() {
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/integration" element={<IntegrationPage />} />
           <Route path="/api-keys" element={<ApiKeysPage />} />
+          <Route path="/assignment-rules" element={<AssignmentRulesPage />} />
+          <Route path="/atf" element={<AtfPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
+          <Route path="/global-search" element={<GlobalSearchPage />} />
           <Route path="/grc" element={<GrcPage />} />
           <Route path="/itam" element={<ItamPage />} />
           <Route path="/itom" element={<ItomPage />} />
@@ -133,6 +140,7 @@ export default function App() {
           <Route path="/calendars" element={<CalendarsPage />} />
           <Route path="/cmdb" element={<CmdbPage />} />
           <Route path="/dashboards" element={<DashboardsPage />} />
+          <Route path="/events" element={<EventsPage />} />
           <Route path="/schema" element={<SchemaPage />} />
           <Route path="/scripts" element={<ScriptsPage />} />
           <Route path="/security" element={<SecurityPage />} />

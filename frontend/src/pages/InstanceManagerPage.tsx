@@ -297,9 +297,10 @@ export function InstanceManagerPage() {
         <span className="sn-logo">Instance Manager</span>
         <span className="sn-workspace-label">Operator</span>
         <div className="sn-user">
+          <Link className="btn btn-outline-secondary btn-sm" to="/login">Client login</Link>
           <span className="sn-avatar" aria-hidden="true">{session.displayName.slice(0, 1).toUpperCase()}</span>
           <span>{session.displayName}</span>
-          <button className="sn-user-button" type="button" onClick={() => void operatorLogout().then(() => setSession(null))}>
+          <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => void operatorLogout().then(() => setSession(null))}>
             Log out
           </button>
         </div>
@@ -523,12 +524,19 @@ export function InstanceManagerPage() {
                     </div>
                     <div className="op-detail-actions">
                       <button
-                        className="btn btn-outline-secondary btn-sm"
+                        className={`btn btn-sm ${!subscriptionOpen ? "btn-accent" : "btn-outline-secondary"}`}
+                        type="button"
+                        onClick={() => setSubscriptionOpen(false)}
+                      >
+                        Environments ({selected.instances.length})
+                      </button>
+                      <button
+                        className={`btn btn-sm ${subscriptionOpen ? "btn-accent" : "btn-outline-secondary"}`}
                         type="button"
                         aria-expanded={subscriptionOpen}
-                        onClick={() => setSubscriptionOpen((open) => !open)}
+                        onClick={() => setSubscriptionOpen(true)}
                       >
-                        {subscriptionOpen ? "Hide subscription" : "Edit subscription"}
+                        Subscriptions ({selected.products.length})
                       </button>
                       {moduleTarget && moduleTarget.environment === "PRODUCTION" ? (
                         <>

@@ -23,6 +23,11 @@ export function AttendancePage() {
   const [leaves, setLeaves] = useState<LeaveRequestRecord[]>([]);
   const [regs, setRegs] = useState<RegularizationRecord[]>([]);
 
+  const [workMode, setWorkMode] = useState("OFFICE");
+  const [locationText, setLocationText] = useState("");
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [punchNote, setPunchNote] = useState("");
+
   const [leaveType, setLeaveType] = useState("CASUAL");
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
@@ -66,6 +71,31 @@ export function AttendancePage() {
     }
   }
 
+  function captureGps() {
+    if (!navigator.geolocation) {
+      setError("Geolocation is not supported in this browser");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        setCoords({ lat, lng });
+        if (!locationText.trim()) {
+          setLocationText(`GPS (${lat}, ${lng})`);
+        }
+      },
+      (err) => setError(`Unable to get GPS location: ${err.message}`),
+    );
+  }
+
+  function formatDuration(mins: number) {
+    if (!mins) return "-";
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${h}h ${m}m`;
+  }
+
   return (
     <AppShell>
       {error ? <div className="alert alert-danger">{error}</div> : null}
@@ -80,27 +110,76 @@ export function AttendancePage() {
             <h2 className="h5 mb-1">1. Daily Attendance ({today})</h2>
             <div className="small text-secondary">
               Status: <strong>{todayRecord?.status ?? "NOT CHECKED IN"}</strong>
-              {todayRecord?.checkInAt ? ` · In: ${new Date(todayRecord.checkInAt).toLocaleTimeString()}` : ""}
-              {todayRecord?.checkOutAt ? ` · Out: ${new Date(todayRecord.checkOutAt).toLocaleTimeString()}` : ""}
+              {todayRecord?.workMode ? ` · ${todayRecord.workMode}` : ""}
+              {todayRecord?.checkInAt ? ` · In: ${new Date(todayRecord.checkInAt).toLocaleTimeString()}${todayRecord.checkInLocation ? ` (${todayRecord.checkInLocation})` : ""}` : ""}
+              {todayRecord?.checkOutAt ? ` · Out: ${new Date(todayRecord.checkOutAt).toLocaleTimeString()}${todayRecord.checkOutLocation ? ` (${todayRecord.checkOutLocation})` : ""}` : ""}
+              {todayRecord?.totalMinutes ? ` · Worked: ${formatDuration(todayRecord.totalMinutes)}` : ""}
             </div>
           </div>
           <div className="d-flex gap-2">
             <button
               type="button"
               className="btn btn-accent btn-sm"
-              disabled={busy || Boolean(todayRecord?.checkInAt)}
-              onClick={() => void runAction(() => checkInAttendance())}
+              disabled={busy || Boolean(todayRecord?.checkInAt) || !locationText.trim()}
+              onClick={() => void runAction(async () => {
+                await checkInAttendance({
+                  workMode,
+                  location: locationText.trim(),
+                  latitude: coords?.lat ?? null,
+                  longitude: coords?.lng ?? null,
+                  note: punchNote.trim(),
+                });
+                setPunchNote("");
+              })}
             >
               Check In
             </button>
             <button
               type="button"
               className="btn btn-outline-primary btn-sm"
-              disabled={busy || !todayRecord?.checkInAt || Boolean(todayRecord?.checkOutAt)}
-              onClick={() => void runAction(() => checkOutAttendance())}
+              disabled={busy || !todayRecord?.checkInAt || Boolean(todayRecord?.checkOutAt) || !locationText.trim()}
+              onClick={() => void runAction(async () => {
+                await checkOutAttendance({
+                  location: locationText.trim(),
+                  latitude: coords?.lat ?? null,
+                  longitude: coords?.lng ?? null,
+                  note: punchNote.trim(),
+                });
+                setPunchNote("");
+              })}
             >
               Check Out
             </button>
+          </div>
+        </div>
+        <div className="row g-2 mb-3">
+          <div className="col-md-2">
+            <select className="form-select form-select-sm" value={workMode} onChange={(e) => setWorkMode(e.target.value)} disabled={Boolean(todayRecord?.checkInAt)}>
+              <option value="OFFICE">Office</option>
+              <option value="REMOTE">Remote / WFH</option>
+              <option value="FIELD">Field / Client Site</option>
+            </select>
+          </div>
+          <div className="col-md-4">
+            <input
+              className="form-control form-control-sm"
+              placeholder="Location (required for Check In/Out)"
+              value={locationText}
+              onChange={(e) => setLocationText(e.target.value)}
+            />
+          </div>
+          <div className="col-md-2">
+            <button type="button" className="btn btn-outline-secondary btn-sm w-100" onClick={captureGps}>
+              Use GPS
+            </button>
+          </div>
+          <div className="col-md-4">
+            <input
+              className="form-control form-control-sm"
+              placeholder="Note (optional)"
+              value={punchNote}
+              onChange={(e) => setPunchNote(e.target.value)}
+            />
           </div>
         </div>
         <div className="table-responsive">
@@ -108,18 +187,28 @@ export function AttendancePage() {
             <thead>
               <tr>
                 <th>Date</th>
+                <th>Mode</th>
                 <th>Status</th>
                 <th>Check In</th>
                 <th>Check Out</th>
+                <th>Worked</th>
               </tr>
             </thead>
             <tbody>
               {history.slice(0, 7).map((row) => (
                 <tr key={row.id}>
                   <td className="small">{row.workDate}</td>
+                  <td className="small">{row.workMode || "OFFICE"}</td>
                   <td><span className="badge text-bg-light">{row.status}</span></td>
-                  <td className="small">{row.checkInAt ? new Date(row.checkInAt).toLocaleTimeString() : "-"}</td>
-                  <td className="small">{row.checkOutAt ? new Date(row.checkOutAt).toLocaleTimeString() : "-"}</td>
+                  <td className="small">
+                    {row.checkInAt ? new Date(row.checkInAt).toLocaleTimeString() : "-"}
+                    {row.checkInLocation ? <div className="text-secondary">{row.checkInLocation}</div> : null}
+                  </td>
+                  <td className="small">
+                    {row.checkOutAt ? new Date(row.checkOutAt).toLocaleTimeString() : "-"}
+                    {row.checkOutLocation ? <div className="text-secondary">{row.checkOutLocation}</div> : null}
+                  </td>
+                  <td className="small">{formatDuration(row.totalMinutes)}</td>
                 </tr>
               ))}
             </tbody>

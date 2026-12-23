@@ -73,7 +73,7 @@ class HrsdFlowTest {
 				.andExpect(status().isForbidden());
 
 		MvcResult opened = mockMvc.perform(post("/api/tables/" + caseTable + "/records")
-						.session(employee)
+						.session(agent)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(caseBody(employeeId, general, "General", "Letter for a bank", "Please confirm my employment.", null)))
 				.andExpect(status().isOk())

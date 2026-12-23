@@ -59,7 +59,7 @@ class InstanceManagerTest {
 
 		mockMvc.perform(get("/api/applications").session(admin))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(5))
+				.andExpect(jsonPath("$.length()").value(11))
 				.andExpect(jsonPath("$[0].code").value("HRSD"))
 				.andExpect(jsonPath("$[0].installed").value(false))
 				.andExpect(jsonPath("$[0].licensed").value(true));

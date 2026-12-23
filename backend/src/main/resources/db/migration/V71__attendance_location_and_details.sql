@@ -1,0 +1,9 @@
+ALTER TABLE hr_attendance_log
+    ADD COLUMN work_mode VARCHAR(32) NOT NULL DEFAULT 'OFFICE',
+    ADD COLUMN check_in_location VARCHAR(255) NOT NULL DEFAULT '',
+    ADD COLUMN check_out_location VARCHAR(255) NOT NULL DEFAULT '',
+    ADD COLUMN check_in_lat DOUBLE PRECISION,
+    ADD COLUMN check_in_lng DOUBLE PRECISION,
+    ADD COLUMN check_out_lat DOUBLE PRECISION,
+    ADD COLUMN check_out_lng DOUBLE PRECISION,
+    ADD COLUMN total_minutes INT NOT NULL DEFAULT 0;
