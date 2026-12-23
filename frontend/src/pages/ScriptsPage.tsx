@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
+  callGlideAjax,
   fetchScriptIncludes,
   fetchScriptLogs,
   runBackgroundScript,
@@ -29,6 +30,10 @@ export function ScriptsPage() {
   const [incApiName, setIncApiName] = useState("");
   const [incScript, setIncScript] = useState("function hello(name) { return 'Hello ' + name; }");
   const [incClientCallable, setIncClientCallable] = useState(false);
+  const [clientScript, setClientScript] = useState(
+    `g_form.setValue("priority", "1");\ng_form.addInfoMessage("User: " + g_user.userName + " (" + g_user.role + ")");`,
+  );
+  const [clientOutput, setClientOutput] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -83,6 +88,33 @@ export function ScriptsPage() {
       setError(caught instanceof Error ? caught.message : "Unable to save Script Include");
     } finally {
       setBusy(false);
+    }
+  }
+
+  function handleRunClientScript() {
+    const out: string[] = [];
+    const formState: Record<string, string> = {};
+    const g_form = {
+      getValue: (f: string) => formState[f] ?? "",
+      setValue: (f: string, v: string) => { formState[f] = v; out.push(`g_form.setValue(${f}, ${v})`); },
+      setMandatory: (f: string, b: boolean) => out.push(`g_form.setMandatory(${f}, ${b})`),
+      setReadOnly: (f: string, b: boolean) => out.push(`g_form.setReadOnly(${f}, ${b})`),
+      setVisible: (f: string, b: boolean) => out.push(`g_form.setVisible(${f}, ${b})`),
+      addInfoMessage: (m: string) => out.push(`[INFO] ${m}`),
+      addErrorMessage: (m: string) => out.push(`[ERROR] ${m}`),
+    };
+    const g_user = {
+      userName: user?.username ?? "",
+      userID: user?.id ?? "",
+      role: user?.role ?? "",
+      hasRole: (r: string) => user?.role?.toUpperCase() === r.toUpperCase(),
+    };
+    try {
+      const fn = new Function("g_form", "g_user", "GlideAjax", clientScript);
+      fn(g_form, g_user, callGlideAjax);
+      setClientOutput(out.length > 0 ? out : ["Client script executed."]);
+    } catch (caught) {
+      setClientOutput([`[ERROR] ${caught instanceof Error ? caught.message : String(caught)}`]);
     }
   }
 
@@ -168,6 +200,24 @@ export function ScriptsPage() {
           </button>
         </section>
       </div>
+
+      <section className="panel mt-3">
+        <h2 className="h5">Client-Side Script Tester (g_form, g_user, GlideAjax)</h2>
+        <textarea
+          className="form-control font-monospace small mb-2"
+          rows={4}
+          value={clientScript}
+          onChange={(e) => setClientScript(e.target.value)}
+        />
+        <button type="button" className="btn btn-outline-primary btn-sm mb-2" onClick={handleRunClientScript}>
+          Run Client Script
+        </button>
+        {clientOutput.length > 0 ? (
+          <div className="border rounded p-2 bg-light font-monospace small">
+            {clientOutput.map((line, i) => <div key={i}>{line}</div>)}
+          </div>
+        ) : null}
+      </section>
 
       <section className="panel mt-3">
         <h2 className="h5">Script Execution Logs</h2>

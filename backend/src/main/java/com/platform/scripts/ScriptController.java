@@ -49,6 +49,14 @@ public class ScriptController {
 		return scriptEngineService.listLogs(principal(authentication));
 	}
 
+	@PostMapping("/glide-ajax")
+	public ScriptResponses.RunScriptResponse glideAjax(
+			Authentication authentication,
+			@Valid @RequestBody ScriptRequests.GlideAjaxRequest request
+	) {
+		return scriptEngineService.runGlideAjax(principal(authentication), request);
+	}
+
 	private PlatformPrincipal principal(Authentication authentication) {
 		if (authentication.getPrincipal() instanceof PlatformPrincipal platformPrincipal) {
 			return platformPrincipal;

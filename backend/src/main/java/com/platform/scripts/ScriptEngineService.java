@@ -113,6 +113,36 @@ public class ScriptEngineService {
 				.toList();
 	}
 
+	@Transactional
+	public ScriptResponses.RunScriptResponse runGlideAjax(
+			PlatformPrincipal principal,
+			ScriptRequests.GlideAjaxRequest request
+	) {
+		ScriptInclude include = includes.findByInstanceIdOrderByNameAsc(principal.getInstanceId()).stream()
+				.filter(s -> s.isClientCallable() && s.isActive()
+						&& (s.getApiName().equalsIgnoreCase(request.scriptIncludeName().trim())
+						|| s.getName().equalsIgnoreCase(request.scriptIncludeName().trim())))
+				.findFirst()
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client-callable Script Include not found"));
+
+		List<String> output = new ArrayList<>();
+		Context cx = Context.enter();
+		try {
+			cx.setOptimizationLevel(-1);
+			Scriptable scope = cx.initStandardObjects();
+			ScriptableObject.putProperty(scope, "gs", Context.javaToJS(new GsBridge(principal, include.getApiName(), output), scope));
+			ScriptableObject.putProperty(scope, "params", Context.javaToJS(request.params() == null ? Map.of() : request.params(), scope));
+			cx.evaluateString(scope, include.getScript(), include.getApiName(), 1, null);
+			Object raw = cx.evaluateString(scope, request.methodName().trim() + "(params);", "glide-ajax", 1, null);
+			String result = raw == null || raw == Context.getUndefinedValue() ? "" : Context.toString(raw);
+			return new ScriptResponses.RunScriptResponse(true, result, "", output);
+		} catch (Exception ex) {
+			return new ScriptResponses.RunScriptResponse(false, "", ex.getMessage(), output);
+		} finally {
+			Context.exit();
+		}
+	}
+
 	private void log(PlatformPrincipal principal, String sourceType, String sourceName, String level, String message) {
 		ScriptLog entry = new ScriptLog();
 		entry.setId(UUID.randomUUID());

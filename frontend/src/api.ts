@@ -2748,3 +2748,68 @@ export function requestRegularization(body: {
 export function reviewRegularization(id: string, status: string): Promise<RegularizationRecord> {
   return request(`/api/hr/regularization/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
 }
+export type ItsmChangeRecord = {
+  id: string;
+  number: string;
+  shortDescription: string;
+  risk: string;
+  state: string;
+  cabApprovedBy: string;
+  implementationPlan: string;
+};
+
+export type ItsmProblemRecord = {
+  id: string;
+  number: string;
+  shortDescription: string;
+  rootCause: string;
+  workaround: string;
+  knownError: boolean;
+  state: string;
+};
+
+export type ItsmOnCallRecord = {
+  id: string;
+  teamName: string;
+  primaryAgent: string;
+  backupAgent: string;
+  shiftWindow: string;
+};
+
+export function fetchItsmChanges(): Promise<ItsmChangeRecord[]> {
+  return request("/api/itsm/changes");
+}
+
+export function createItsmChange(body: { shortDescription: string; risk: string; implementationPlan: string }): Promise<ItsmChangeRecord> {
+  return request("/api/itsm/changes", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function cabApproveChange(id: string): Promise<ItsmChangeRecord> {
+  return request(`/api/itsm/changes/${id}/cab-approve`, { method: "POST" });
+}
+
+export function fetchItsmProblems(): Promise<ItsmProblemRecord[]> {
+  return request("/api/itsm/problems");
+}
+
+export function createItsmProblem(body: { shortDescription: string; rootCause: string; workaround: string; knownError: boolean }): Promise<ItsmProblemRecord> {
+  return request("/api/itsm/problems", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function fetchItsmOnCall(): Promise<ItsmOnCallRecord[]> {
+  return request("/api/itsm/on-call");
+}
+
+export function createItsmOnCall(body: { teamName: string; primaryAgent: string; backupAgent: string; shiftWindow: string }): Promise<ItsmOnCallRecord> {
+  return request("/api/itsm/on-call", { method: "POST", body: JSON.stringify(body) });
+}
+export function callGlideAjax(body: {
+  scriptIncludeName: string;
+  methodName: string;
+  params?: Record<string, string>;
+}): Promise<RunScriptResult> {
+  return request("/api/scripts/glide-ajax", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}

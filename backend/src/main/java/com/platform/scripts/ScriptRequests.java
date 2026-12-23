@@ -21,4 +21,11 @@ public final class ScriptRequests {
 			boolean clientCallable
 	) {
 	}
+
+	public record GlideAjaxRequest(
+			@NotBlank String scriptIncludeName,
+			@NotBlank String methodName,
+			java.util.Map<String, String> params
+	) {
+	}
 }

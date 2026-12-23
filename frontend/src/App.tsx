@@ -23,6 +23,10 @@ import { MfaPage } from "./pages/MfaPage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { PropertiesPage } from "./pages/PropertiesPage";
 import { AttendancePage } from "./pages/AttendancePage";
+import { GrcPage } from "./pages/GrcPage";
+import { ItamPage } from "./pages/ItamPage";
+import { ItomPage } from "./pages/ItomPage";
+import { ItsmPage } from "./pages/ItsmPage";
 import { CalendarsPage } from "./pages/CalendarsPage";
 import { CmdbPage } from "./pages/CmdbPage";
 import { DashboardsPage } from "./pages/DashboardsPage";
@@ -122,6 +126,10 @@ export default function App() {
           <Route path="/integration" element={<IntegrationPage />} />
           <Route path="/api-keys" element={<ApiKeysPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
+          <Route path="/grc" element={<GrcPage />} />
+          <Route path="/itam" element={<ItamPage />} />
+          <Route path="/itom" element={<ItomPage />} />
+          <Route path="/itsm" element={<ItsmPage />} />
           <Route path="/calendars" element={<CalendarsPage />} />
           <Route path="/cmdb" element={<CmdbPage />} />
           <Route path="/dashboards" element={<DashboardsPage />} />

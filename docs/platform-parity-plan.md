@@ -459,8 +459,8 @@ A feature counts as **parity-complete** when all of these are true:
 | IMP | IMP-1…IMP-4 | IMP-1…IMP-4 Done |
 | CMDB | CMDB-1…CMDB-6 | CMDB-1…CMDB-6 Done |
 | SEC | SEC-1…SEC-4 | SEC-1…SEC-4 Done |
-| SCRIPT | SCRIPT-1…SCRIPT-4 | Not started |
-| ITSM | ITSM-1…ITSM-5 | Not started |
+| SCRIPT | SCRIPT-1…SCRIPT-4 | SCRIPT-1…SCRIPT-4 Done |
+| ITSM | ITSM-1…ITSM-5 | ITSM-1…ITSM-5 Done |
 
 **Active next (recommended):** **VA-1** (Virtual Agent: chat launcher + topic router).
 
